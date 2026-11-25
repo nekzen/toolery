@@ -97,6 +97,21 @@ def _as_call(obj: object, allowed: set[str]) -> tuple[str, dict] | None:
     return name, args if isinstance(args, dict) else {"_raw": args}
 
 
+def repair_empty_args(raw_args, tool_schema: dict | None) -> str | None:
+    """'{}' when a call to a tool that takes no argument came back as '{' (or
+    empty), else None. llama.cpp's Mistral tool-call parser returns '{' for a
+    call the model wrote correctly as `[TOOL_CALLS]git_status[ARGS]{}`
+    (checked on the raw completion). Left as is, the call fails, and the next
+    request fails too: the server cannot re-render its own JSON (500). A model
+    is not scored on a server's parsing bug."""
+    if not isinstance(raw_args, str) or raw_args.strip() not in ("{", ""):
+        return None
+    params = ((tool_schema or {}).get("function") or {}).get("parameters") or {}
+    if params.get("properties") or params.get("required"):
+        return None
+    return "{}"
+
+
 def parse_text_tool_calls(text: str | None, allowed: set[str]) -> list[tuple[str, dict]]:
     """Tool calls a model wrote as JSON inside its reply, instead of in its
     native format. Neural-v1-24B (a Mistral Small 3.2 merge) answers
@@ -227,6 +242,8 @@ class OpenAIRawAdapter:
         if self.max_tokens and "max_tokens" not in sampling_sent:
             sampling_sent["max_tokens"] = self.max_tokens
         tool_calls_recorded: list[ToolCall] = []
+        schema_by_name = {(s.get("function") or {}).get("name"): s for s in tools_schema or []}
+        empty_args_repaired = 0
         usage_records: list[TurnUsage] = []
         final_response: str | None = None
         pending_follow_ups = list(scenario.follow_ups)
@@ -293,6 +310,10 @@ class OpenAIRawAdapter:
                     break
                 for tc in tool_calls:
                     name = tc["function"]["name"]
+                    fixed = repair_empty_args(tc["function"].get("arguments"), schema_by_name.get(name))
+                    if fixed is not None:
+                        tc["function"]["arguments"] = fixed      # also in `messages`, sent back next turn
+                        empty_args_repaired += 1
                     raw_args = tc["function"]["arguments"]
                     try:
                         args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
@@ -323,6 +344,8 @@ class OpenAIRawAdapter:
         metadata: dict = {"base_url": self.base_url, "model": model}
         if self.text_tool_calls:
             metadata["text_tool_calls"] = text_calls_parsed
+        if empty_args_repaired:
+            metadata["empty_args_repaired"] = empty_args_repaired
         traced = [Message.model_validate(m) for m in messages]
         if scenario.sampling:
             metadata["sampling"] = sampling_sent

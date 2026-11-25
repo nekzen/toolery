@@ -364,3 +364,18 @@ async def test_parallel_tool_calls_is_sent_only_when_set():
     await OpenAIRawAdapter(base_url="http://localhost:8000", api_key="x"
                            ).run_scenario(_scenario(), model="m", timeout=10)
     assert "parallel_tool_calls" not in json.loads(route.calls[1].request.content)
+
+
+def test_an_empty_call_garbled_by_the_server_is_repaired():
+    """llama.cpp's Mistral parser returned '{' for `git_status[ARGS]{}`; the next
+    request then failed with a 500. Only a tool without arguments is repaired."""
+    from toolery.adapters.openai_raw import repair_empty_args
+    no_args = {"type": "function", "function": {"name": "git_status",
+                                                "parameters": {"type": "object", "properties": {}}}}
+    with_args = {"type": "function", "function": {"name": "read_file", "parameters": {
+        "type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}}
+    assert repair_empty_args("{", no_args) == "{}"
+    assert repair_empty_args("", no_args) == "{}"
+    assert repair_empty_args("{", with_args) is None          # a real fault stays a fault
+    assert repair_empty_args("{}", no_args) is None
+    assert repair_empty_args('{"x": 1}', no_args) is None
