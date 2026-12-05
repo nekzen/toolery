@@ -232,8 +232,27 @@ Run scenarios against a model and score them.
 toolery run --model my-model [options]
 ```
 
+**Server and key, once.** Copy `toolery.env.example` to `toolery.env` (never committed) and
+set the server address and the API key there; every toolery command run from this folder reads
+it. It can `include` another KEY=VALUE file, and `$VAR` is expanded, so an existing secrets file
+is reused as is. A variable already set in the environment wins over the file; `--base-url`
+wins over both. `--dry-run` shows the server and whether a key is set.
+
+**Profiles.** A measurement is usually one of a few fixed sets of options. `profiles.yaml`
+names them, and `--profile` applies one; any option given on the command line wins over the
+profile. `toolery profiles` shows what each one sets. Your own profiles go in
+`profiles.local.yaml` (never committed): a new name is added, a name that exists in
+`profiles.yaml` is replaced.
+
+```bash
+toolery run --model my-model --profile tools     # everything but roleplay
+toolery run --model my-model_RP --profile rp      # the long-context roleplay probes
+toolery run --model my-model --profile coder --trials 2
+```
+
 | Flag | Meaning |
 |---|---|
+| `--profile` | A named profile from `profiles.yaml` (see `toolery profiles`). Options given on the command line win. |
 | `--model` | Friendly display name, used as the run's identity in the DB. Required unless `--resume` is given. |
 | `--served-model` | Model name sent as `model=` in the API request (defaults to `--model`). Use when the display name and the served model id differ. |
 | `--adapter` | Comma-separated: `raw`, `cloud`, `hermes` (default `raw`). Multiple adapters run the same scenario set once per adapter. |
@@ -244,7 +263,7 @@ toolery run --model my-model [options]
 | `--concurrency` | Number of scenarios executed in parallel (default 4). |
 | `--timeout-scale` | Multiplier applied to each scenario's `timeout_seconds` (default 2.0). Raise for slow cloud/reasoning endpoints. |
 | `--budget-slack` | Let `raw`/`cloud` runs continue past each scenario's tool-call/turn limits up to limit × SLACK (default 1.0 = off). Strict scores are unchanged; `correctness_score` reflects the finished run. See [Budget slack](#advanced-usage). |
-| `--base-url` | Endpoint for `raw`/`cloud` adapters (default `http://localhost:8000`). |
+| `--base-url` | Endpoint for `raw`/`cloud` adapters (default: `TOOLERY_BASE_URL` from the environment or `toolery.env`, else `http://localhost:8000`). |
 | `--cluster` | Deployment topology label: `single \| dual \| triple \| quad \| octa`. Purely metadata — tracks which node configuration produced a run. |
 | `--json` | With `--dry-run`, emit the plan as JSON instead of text. |
 | `--dry-run` | Validate the scenario/adapter/filter selection and print the planned unit count without executing anything. |

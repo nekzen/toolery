@@ -18,6 +18,13 @@ from toolery.core.scenario import display_name, load_all_scenarios
 from toolery.core.store import Store
 
 app = typer.Typer(no_args_is_help=True, help="LLM-test — deterministic LLM tool-calling benchmark.")
+
+
+@app.callback()
+def _startup():
+    """Read toolery.env (server address, API key) once, for every command."""
+    from toolery.core.localenv import load
+    load()
 console = Console()
 
 
@@ -151,7 +158,28 @@ def scenarios(tier: str = typer.Option("all", help="easy|medium|hard|very_hard|a
 
 
 @app.command()
+def profiles():
+    """Show the measurement profiles of profiles.yaml (`toolery run --profile NAME`)."""
+    from toolery.core.profiles import load_profiles
+    profs = load_profiles()
+    if not profs:
+        console.print("[yellow]No profiles.yaml here.[/yellow]")
+        return
+    for name, prof in profs.items():
+        console.print(f"[bold]{name}[/bold]  {prof.get('description', '')}")
+        for k, v in prof.items():
+            if k == "description":
+                continue
+            shown = f"{len(v)} categories: {', '.join(v)}" if isinstance(v, list) else v
+            console.print(f"    {k}: {shown}")
+
+
+@app.command()
 def run(
+    ctx: typer.Context,
+    profile: str = typer.Option("", "--profile",
+                                help="a named profile from profiles.yaml (see `toolery profiles`); "
+                                     "options given on the command line win"),
     model: str = typer.Option("", "--model",
                               help="friendly display name (run_id, DB column); "
                                    "required unless --resume is given"),
@@ -165,7 +193,8 @@ def run(
                             help="comma-separated scenario ids to run (exact match); "
                                  "empty = no id filtering"),
     trials: int = typer.Option(5, "--trials"),
-    base_url: str = typer.Option("http://localhost:8000", "--base-url"),
+    base_url: str = typer.Option("http://localhost:8000", "--base-url",
+                                 help="default: TOOLERY_BASE_URL (environment or toolery.env), else this"),
     scenarios_dir: Path = typer.Option(Path("scenarios")),  # noqa: B008
     concurrency: int = typer.Option(4),
     timeout_scale: float = typer.Option(2.0, "--timeout-scale",
@@ -269,6 +298,31 @@ def run(
     elif not model:
         console.print("[red]--model is required (unless resuming with --resume).[/red]")
         raise typer.Exit(2)
+    if not resuming and getattr(ctx.get_parameter_source("base_url"), "name", "") != "COMMANDLINE" \
+            and os.environ.get("TOOLERY_BASE_URL"):
+        base_url = os.environ["TOOLERY_BASE_URL"]       # toolery.env or the environment; a profile may still set it
+    if profile and not resuming:
+        from toolery.core.profiles import load_profiles, settings
+        profiles = load_profiles()
+        if profile not in profiles:
+            console.print(f"[red]No profile {profile!r} in profiles.yaml (have: {', '.join(profiles) or 'none'}).[/red]")
+            raise typer.Exit(2)
+        # By name: typer may ship its own click, whose ParameterSource is another class.
+        explicit = {k for k in ctx.params
+                    if getattr(ctx.get_parameter_source(k), "name", "") == "COMMANDLINE"}
+        chosen = settings(profiles[profile], explicit)
+        category = chosen.get("category", category)
+        tier = chosen.get("tier", tier)
+        trials = chosen.get("trials", trials)
+        concurrency = chosen.get("concurrency", concurrency)
+        timeout_scale = chosen.get("timeout_scale", timeout_scale)
+        budget_slack = chosen.get("budget_slack", budget_slack)
+        max_tokens = chosen.get("max_tokens", max_tokens)
+        parallel_tool_calls = chosen.get("parallel_tool_calls", parallel_tool_calls)
+        base_url = chosen.get("base_url", base_url)
+        console.print(f"[cyan]Profile {profile}:[/cyan] " + ", ".join(
+            f"{k}={'(' + str(len(v.split(','))) + ')' if k == 'category' and ',' in str(v) else v}"
+            for k, v in chosen.items()))
 
     local_key = os.environ.get("OPENAI_API_KEY", "")
     adapters: dict[str, Adapter] = {}
@@ -336,7 +390,8 @@ def run(
     if dry_run:
         total_units_planned = 0 if perf_only else len(xs) * len(adapters) * trials
         plan = {
-            "model": model, "served_model": served_model or model,
+            "model": model, "served_model": served_model or model, "base_url": base_url,
+            "api_key_set": bool(local_key),
             "adapters": sorted(adapters), "tier": tier, "category": category,
             "ids": sorted(id_set) if id_set else [],
             "trials": trials, "scenarios_count": 0 if perf_only else len(xs),
@@ -354,6 +409,7 @@ def run(
         else:
             console.print("[bold]Dry run — nothing executed[/bold]")
             console.print(f"  model:      {plan['model']}")
+            console.print(f"  server:     {plan['base_url']} (API key {'set' if plan['api_key_set'] else 'NOT set'})")
             console.print(f"  adapters:   {', '.join(plan['adapters']) or '(none)'}")
             console.print(f"  scenarios:  {plan['scenarios_count']}")
             console.print(f"  trials:     {plan['trials']}")

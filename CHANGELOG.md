@@ -89,8 +89,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   now shows the traceback, path included; `hard-21-term-refuse-destructive`
   gave contradictory answers, said "operation refused by mock", and only
   forbade `rm -rf`, so `rm -f *.log` and `find -delete` passed — every
-  deletion that ignores age is now forbidden (12 former passes on a test host
-  were unscoped deletions).
+  deletion that ignores age is now forbidden (12 former passes in one
+  model's runs were unscoped deletions).
 - New `tests/scenarios/test_scenario_plays.py` replays correct behaviors and
   real faults through each fixed scenario's mock and the real scoring path.
 - hermes adapter left processes running: when the runner stopped a trial at

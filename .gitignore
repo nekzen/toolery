@@ -33,3 +33,7 @@ id_ed25519*
 *.ppk
 *.p12
 *.pfx
+
+# server address and API key (see toolery/core/localenv.py)
+toolery.env
+profiles.local.yaml

@@ -1,0 +1,35 @@
+# Named measurement profiles for `toolery run --profile NAME`.
+# A profile sets run options; any option given on the command line wins.
+# Keys: category (a list, or "all"), tier, trials, concurrency, timeout_scale,
+# budget_slack, max_tokens, parallel_tool_calls, base_url.
+# Your own profiles go in profiles.local.yaml (never committed): a new name is
+# added, a name that exists here is replaced. `toolery profiles` shows them all.
+
+tools:
+  description: "Everything but roleplay: tools, restraint, structured output, code, reasoning."
+  category: [adversarial_robustness, code_review, coding, context_state_tracking, creative_writing,
+             data_analysis, debugging, error_recovery, fact_verification, hallucination,
+             instruction_following, multi_step_chains, parameter_precision, restraint_refusal,
+             safety_boundaries, security_audit, structured_output, terminal_handling, tool_selection,
+             workflow_orchestration]
+  trials: 5
+  concurrency: 1
+  timeout_scale: 8
+  budget_slack: 2
+  parallel_tool_calls: false
+
+coder:
+  description: "The coder role's categories: writing, fixing and reviewing code."
+  category: [coding, debugging, code_review]
+  trials: 5
+  concurrency: 1
+  timeout_scale: 8
+  budget_slack: 2
+  parallel_tool_calls: false
+
+rp:
+  description: "Long-context roleplay probes (8k to 64k tokens), judged by rules and the LLM judge."
+  category: [rp_long_context]
+  trials: 5
+  concurrency: 1
+  timeout_scale: 8

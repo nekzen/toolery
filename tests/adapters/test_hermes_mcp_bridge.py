@@ -52,7 +52,7 @@ def test_bridge_config_overrides_model_endpoint_when_base_url_given():
     """The run's base_url/api_key must override the user's stale model endpoint
     so Hermes hits the SAME LLM as the raw adapter (apples-to-apples). Without
     this every scenario fails with a connection error → model_crash."""
-    base = {"model": {"base_url": "http://192.168.1.60:8000/v1", "api_key": "old"}}
+    base = {"model": {"base_url": "http://192.0.2.10:8000/v1", "api_key": "old"}}
     cfg = build_bridge_config(
         base, server_name="m", command="py", scenario_json_path="/tmp/s.json",
         base_url="http://localhost:8888/v1", api_key="sk-local",
