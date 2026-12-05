@@ -219,7 +219,7 @@ def regenerate_rankings(*, store: Store, dimensions: list[str], out_dir: Path,
             results_by_run[r["run_id"]].append(r)
 
         # Group results per (model, adapter, run). Adapter is a first-class axis:
-        # the same model under hermes vs raw can score very differently, and
+        # the same model under raw vs raw-text can score very differently, and
         # averaging across adapters hides that signal. We rank by best-adapter
         # score and report a per-adapter breakdown below.
         per_pair_runs: dict[tuple[str, str], list[dict]] = defaultdict(list)
@@ -690,7 +690,8 @@ def compute_matrix(
             continue
         model = meta["model"]
         adapter = r["adapter"]
-        cluster = meta.get("cluster")
+        # The machine is a note now, not a grouping axis: one row per model.
+        cluster = None
         key = (model, adapter, cluster)
         dims_for_r = json.loads(r["ranking_dims_json"] or "[]")
         sh = meta.get("scenarios_hash") or ""

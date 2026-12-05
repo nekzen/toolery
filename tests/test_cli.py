@@ -56,7 +56,6 @@ def test_cli_run_wires_in_flight_callbacks(tmp_path, monkeypatch):
     result = cli_runner.invoke(cli_app, [
         "run",
         "--model", "any-model",
-        "--adapter", "raw",
         "--tier", "easy",
         "--trials", "1",
         "--concurrency", "1",
@@ -121,7 +120,7 @@ def test_cli_run_comma_category_filters_multiple(tmp_path, monkeypatch):
     monkeypatch.setattr(cli_module, "Runner", _StubRunner)
 
     result = CliRunner().invoke(cli_app, [
-        "run", "--model", "any-model", "--adapter", "raw",
+        "run", "--model", "any-model",
         "--category", "coding,debugging", "--trials", "1",
         "--concurrency", "1", "--base-url", "http://localhost:0",
     ])

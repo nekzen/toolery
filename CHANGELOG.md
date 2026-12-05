@@ -6,7 +6,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+- The `hermes` and `cloud` adapters, the MCP bridge that served Hermes, and
+  `--adapter`: toolery measures one thing, an OpenAI-compatible endpoint's
+  own tool calls (`raw`, or `raw-text` with `--text-tool-calls`).
+- `--cluster` and the cluster grouping in rankings: the machine is now a note.
+
 ### Added
+- `--profile` and `profiles.yaml` (tools, coder, rp; your own in
+  `profiles.local.yaml`), `toolery profiles`.
+- `toolery.env`: the server address and the API key, set once.
+- `--note`: free text stored with the run (the machine, the quant, the server
+  build). The run also records its profile; the server's facts were already
+  recorded.
+- `--with-perf` passes the API key to llama-benchy.
 - Category `rp_long_context` (50 scenarios): roleplay probes at the end of a
   frozen conversation, at 8k, 16k, 32k and 64k of context. Knowledge leak (a character
   says a name only another character was told), its control, three

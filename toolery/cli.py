@@ -185,7 +185,6 @@ def run(
                                    "required unless --resume is given"),
     served_model: str = typer.Option("", "--served-model",
                                      help="name to send in API model= (default: --model)"),
-    adapter: str = typer.Option("raw", help="comma-separated: raw,cloud,hermes"),
     tier: str = typer.Option("all", help="easy|medium|hard|very_hard|all"),
     category: str = typer.Option("all", "--category",
                                  help="scenario category filter (see Category enum) or 'all'"),
@@ -200,11 +199,11 @@ def run(
     timeout_scale: float = typer.Option(2.0, "--timeout-scale",
                                         help="multiply each scenario's timeout_seconds "
                                              "(default 2.0 — scale-1.0 budgets killed reasoning "
-                                             "models mid-answer); bump for slow cloud/reasoning "
+                                             "models mid-answer); bump for slow reasoning "
                                              "endpoints (e.g. 4.0)"),
     budget_slack: float = typer.Option(
         1.0, "--budget-slack",
-        help="let raw/cloud runs continue past each scenario's tool-call/turn "
+        help="let runs continue past each scenario's tool-call/turn "
              "limits up to limit × SLACK (e.g. 2.0). Strict scores are "
              "unchanged; correctness_score reflects the finished run. "
              "1.0 = off. Pair with a generous --timeout-scale."),
@@ -228,9 +227,8 @@ def run(
     with_perf: bool = typer.Option(False, "--with-perf"),
     perf_only: bool = typer.Option(False, "--perf-only",
                                    help="skip eval phase; run only llama-benchy"),
-    cluster: str = typer.Option("single", "--cluster",
-                                help="single | dual | triple | quad | octa "
-                                     "(DGX Spark deployment topology: 1/2/3/4/8 nodes)"),
+    note: str = typer.Option("", "--note",
+                             help="free text stored with the run: the machine, the quant, the server build..."),
     resume: str = typer.Option("", "--resume",
                                help="run_id to resume: rehydrates model/adapter/"
                                     "tier/trials/etc from the run's config_json "
@@ -272,11 +270,11 @@ def run(
             _rcfg = {}
         model = _existing["model"]
         base_url = _rcfg.get("base_url") or _existing.get("base_url") or base_url
+        # A resumed --text-tool-calls run lists "raw-text" in its config.
         _adapters_field = _rcfg.get("adapter") or []
-        if isinstance(_adapters_field, str):
-            adapter = _adapters_field
-        elif _adapters_field:
-            adapter = ",".join(_adapters_field)
+        if "raw-text" in (_adapters_field if isinstance(_adapters_field, list) else [_adapters_field]):
+            text_tool_calls = True
+        note = _rcfg.get("note", note) or ""
         served_model = _rcfg.get("served_model") or served_model
         tier = _rcfg.get("tier", tier)
         category = _rcfg.get("category", category)
@@ -290,7 +288,6 @@ def run(
         parallel_tool_calls = _rcfg.get("parallel_tool_calls", parallel_tool_calls)
         with_perf = bool(_rcfg.get("with_perf", with_perf))
         perf_only = bool(_rcfg.get("perf_only", perf_only))
-        cluster = _rcfg.get("cluster", cluster)
         max_retries = int(_rcfg.get("max_retries", max_retries) or max_retries)
         retry_backoff_base = float(_rcfg.get("retry_backoff_base", retry_backoff_base) or retry_backoff_base)
         retry_backoff_max = float(_rcfg.get("retry_backoff_max", retry_backoff_max) or retry_backoff_max)
@@ -325,45 +322,12 @@ def run(
             for k, v in chosen.items()))
 
     local_key = os.environ.get("OPENAI_API_KEY", "")
-    adapters: dict[str, Adapter] = {}
-    for a in adapter.split(","):
-        a = a.strip()
-        if a in ("raw", "raw-text"):
-            # The adapter's key is the name results are stored under; a
-            # resumed --text-tool-calls run lists "raw-text" in its config.
-            text_mode = text_tool_calls or a == "raw-text"
-            adapters["raw-text" if text_mode else "raw"] = OpenAIRawAdapter(
-                base_url=base_url, api_key=local_key, text_tool_calls=text_mode,
-                max_tokens=max_tokens, parallel_tool_calls=parallel_tool_calls)
-        elif a == "cloud":
-            from toolery.adapters.cloud import CloudAdapter
-            adapters[a] = CloudAdapter(base_url=base_url, api_key=local_key)
-        elif a == "hermes":
-            from toolery.adapters.hermes import HermesAdapter
-            adapters[a] = HermesAdapter(
-                timeout_per_scenario=int(os.environ.get("HERMES_TIMEOUT", "1800")),
-                # MCP-bridge on by default (apples-to-apples mock tools over MCP);
-                # set HERMES_MCP_BRIDGE=0 to fall back to standalone-agent mode.
-                mcp_bridge=os.environ.get("HERMES_MCP_BRIDGE", "1") != "0",
-                # HERMES_SKILLS=1 enables Hermes' skills toolset (and drops
-                # --ignore-rules) so user skills are injected — for A/B testing
-                # their value. Default off keeps the apples-to-apples benchmark.
-                skills_mode=os.environ.get("HERMES_SKILLS", "0") != "0",
-                # Point Hermes at the SAME endpoint as raw/cloud, overriding any
-                # stale model.base_url in ~/.hermes/config.yaml (else hermes hits
-                # the wrong host → connection error → every scenario model_crash).
-                base_url=base_url,
-                api_key=local_key,
-                api_url=os.environ.get("HERMES_API_URL", "http://localhost:8644"),
-                gateway_url=os.environ.get("HERMES_GATEWAY_URL", "http://localhost:8642"),
-                token=os.environ.get("HERMES_TOKEN", ""),
-                workspace_id=os.environ.get("HERMES_WORKSPACE", "default"),
-            )
-        else:
-            console.print(f"[yellow]adapter '{a}' not yet wired in Phase 12; skipping[/yellow]")
-    if not adapters:
-        console.print("[red]No adapters enabled.[/red]")
-        raise typer.Exit(2)
+    # One harness: the OpenAI-compatible endpoint itself. Its key is the name
+    # results are stored under ("raw-text" for --text-tool-calls runs).
+    adapters: dict[str, Adapter] = {
+        ("raw-text" if text_tool_calls else "raw"): OpenAIRawAdapter(
+            base_url=base_url, api_key=local_key, text_tool_calls=text_tool_calls,
+            max_tokens=max_tokens, parallel_tool_calls=parallel_tool_calls)}
 
     xs = load_all_scenarios(scenarios_dir)
     # tier/category may be comma-joined ("easy,hard") from the launch modal's
@@ -398,7 +362,7 @@ def run(
             "concurrency": concurrency, "total_units": total_units_planned,
             "timeout_scale": timeout_scale, "budget_slack": budget_slack,
             "with_perf": bool(with_perf or perf_only), "perf_only": bool(perf_only),
-            "cluster": cluster,
+            "note": note, "profile": profile or None,
             "max_retries": max_retries,
             "retry_backoff_base": retry_backoff_base,
             "retry_backoff_max": retry_backoff_max,
@@ -424,7 +388,7 @@ def run(
     # skipped (and listed), not run and scored as a failure.
     server_info: dict = {}
     skipped_context: list[str] = []
-    if not perf_only and not resuming and any(a in adapters for a in ("raw", "raw-text", "cloud")):
+    if not perf_only and not resuming:
         from toolery.core.server_info import approx_tokens, count_tokens, fetch_server_info
         server_info = fetch_server_info(base_url, local_key)
         if server_info.get("auth_error"):
@@ -489,9 +453,6 @@ def run(
 
     store = _store()
     total_units = 0 if perf_only else len(xs) * len(adapters) * trials
-    if cluster not in ("single", "dual", "triple", "quad", "octa"):
-        console.print(f"[yellow]Unknown --cluster {cluster!r}, falling back to 'single'.[/yellow]")
-        cluster = "single"
     cfg = {"model": model, "served_model": api_model, "adapter": list(adapters),
            "tier": tier, "category": category, "trials": trials, "base_url": base_url,
            "concurrency": concurrency, "timeout_scale": timeout_scale,
@@ -501,7 +462,7 @@ def run(
            "total_units": total_units,
            "scenarios_count": 0 if perf_only else len(xs),
            "with_perf": bool(with_perf or perf_only),
-           "perf_only": bool(perf_only), "cluster": cluster,
+           "perf_only": bool(perf_only), "note": note, "profile": profile or None,
            "max_retries": max_retries,
            "retry_backoff_base": retry_backoff_base,
            "retry_backoff_max": retry_backoff_max}
@@ -514,7 +475,6 @@ def run(
                          started_at=datetime.now(UTC).isoformat(),
                          config_json=json.dumps(cfg),
                          scenarios_hash=scenarios_hash,
-                         cluster=cluster,
                          total_units=total_units)
     for name, ad in adapters.items():
         store.upsert_adapter(run_id, name, ad.version)
@@ -522,8 +482,7 @@ def run(
     started = datetime.now(UTC)
     # Process-wide heartbeat: bump runs.updated_at every 60s for the whole run so
     # the TUI's stale-detector never false-kills a run that is merely slow — e.g.
-    # a long agentic hermes scenario (timeout up to HERMES_TIMEOUT) or a deep
-    # perf benchmark. If the process truly dies/hangs, the heartbeat stops with
+    # a long reasoning scenario or a deep perf benchmark. If the process truly dies/hangs, the heartbeat stops with
     # it and a genuine stale-abort still fires.
     import threading as _threading
 

@@ -1049,7 +1049,7 @@ def _classify_failure(required_results, forbidden_results, budget_violated, hall
 
 def _classify_error(error: str) -> str:
     """Map a raw adapter error string to a failure_kind. Collapsing everything
-    to ``model_crash`` hides infra problems (e.g. a hermes run hitting a stale
+    to ``model_crash`` hides infra problems (e.g. a run hitting a stale
     endpoint shows up as 70x model_crash when it's really a connection error)."""
     e = error.lower()
     if re.search(r"40[13]|unauthori[sz]ed|invalid api key", e):

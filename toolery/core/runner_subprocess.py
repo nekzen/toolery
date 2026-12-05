@@ -12,15 +12,12 @@ from pydantic import BaseModel, Field
 _spawn_child = asyncio.create_subprocess_exec
 
 
-Adapter = Literal["raw", "cloud", "hermes"]
 Tier = Literal["easy", "medium", "hard", "very_hard", "all"]
-Cluster = Literal["single", "dual", "triple", "quad", "octa"]
 
 
 class RunArgs(BaseModel):
     model: str
     base_url: str
-    adapter: Adapter
     # tier/category are comma-joined strings ("easy,hard") when the launch
     # modal multi-selects, or a single value, or "all". The child CLI splits
     # them, so we keep them as free-form strings rather than a single Literal.
@@ -30,7 +27,10 @@ class RunArgs(BaseModel):
     with_perf: bool = False
     perf_only: bool = False
     category: str = "all"
-    cluster: Cluster = "single"
+    # Free text stored with the run (the machine, the quant, the server build...).
+    note: str = ""
+    # A named profile from profiles.yaml; its options apply unless set here.
+    profile: str = ""
     # API-side model name (alias the served endpoint expects). If None or equal
     # to `model`, omit --served-model and let cli.py default to --model value.
     served_model: str | None = None
@@ -45,7 +45,6 @@ def build_argv(args: RunArgs, executable: str = "toolery") -> list[str]:
     argv = [
         executable, "run",
         "--model", args.model,
-        "--adapter", args.adapter,
         "--tier", args.tier,
         "--trials", str(args.trials),
         "--base-url", args.base_url,
@@ -59,8 +58,10 @@ def build_argv(args: RunArgs, executable: str = "toolery") -> list[str]:
         argv.append("--with-perf")
     if args.perf_only:
         argv.append("--perf-only")
-    if args.cluster and args.cluster != "single":
-        argv.extend(["--cluster", args.cluster])
+    if args.note:
+        argv.extend(["--note", args.note])
+    if args.profile:
+        argv.extend(["--profile", args.profile])
     return argv
 
 

@@ -204,8 +204,6 @@ class ProfilesTab(Container):
     _ADAPTER_TO_DB = {
         "all": None,
         "raw": "raw",
-        "cloud": "cloud",
-        "hermes": "hermes",
     }
 
     def __init__(self, id: str | None = None) -> None:
@@ -245,7 +243,7 @@ class ProfilesTab(Container):
                     yield Button(label, id=f"sparks-{key}",
                                  variant=self._sparks_variant_for(key))
             with Horizontal(id="adapter-row"):
-                for key in ("all", "raw", "cloud", "hermes"):
+                for key in ("all", "raw"):
                     label = "ALL" if key == "all" else key
                     yield Button(label, id=f"adapter-filter-{key}",
                                  variant=self._adapter_variant_for(key))

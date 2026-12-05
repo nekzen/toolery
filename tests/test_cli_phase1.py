@@ -114,7 +114,7 @@ def test_cli_run_dry_run_reports_plan_without_executing(tmp_path, monkeypatch):
     monkeypatch.setattr(cli_module, "Runner", _StubRunner)
 
     result = runner.invoke(app, [
-        "run", "--model", "any-model", "--adapter", "raw", "--tier", "easy",
+        "run", "--model", "any-model", "--tier", "easy",
         "--trials", "2", "--concurrency", "1", "--base-url", "http://localhost:0",
         "--dry-run",
     ])
@@ -149,7 +149,7 @@ def test_cli_run_dry_run_json_reports_total_units(tmp_path, monkeypatch):
     monkeypatch.setattr(cli_module, "load_all_scenarios", lambda _p: fake_scenarios)
 
     result = runner.invoke(app, [
-        "run", "--model", "any-model", "--adapter", "raw", "--tier", "easy",
+        "run", "--model", "any-model", "--tier", "easy",
         "--trials", "2", "--concurrency", "1", "--base-url", "http://localhost:0",
         "--dry-run", "--json",
     ])
@@ -178,7 +178,7 @@ def test_cli_run_dry_run_rejects_bad_filter(tmp_path, monkeypatch):
     ])
 
     result = runner.invoke(app, [
-        "run", "--model", "any-model", "--adapter", "raw", "--tier", "very_hard",
+        "run", "--model", "any-model", "--tier", "very_hard",
         "--trials", "1", "--concurrency", "1", "--base-url", "http://localhost:0",
         "--dry-run",
     ])

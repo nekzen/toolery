@@ -11,7 +11,6 @@ def test_build_argv_minimum_required():
     args = RunArgs(
         model="MiniMax-M2.7",
         base_url="http://localhost:8888",
-        adapter="raw",
         tier="easy",
         trials=5,
         concurrency=4,
@@ -21,7 +20,7 @@ def test_build_argv_minimum_required():
     assert argv[0] == "toolery"
     assert argv[1] == "run"
     assert "--model" in argv and argv[argv.index("--model") + 1] == "MiniMax-M2.7"
-    assert "--adapter" in argv and argv[argv.index("--adapter") + 1] == "raw"
+    assert "--adapter" not in argv
     assert "--tier" in argv and argv[argv.index("--tier") + 1] == "easy"
     assert "--trials" in argv and argv[argv.index("--trials") + 1] == "5"
     assert "--base-url" in argv
@@ -56,8 +55,8 @@ def test_build_argv_resume_emits_only_resume_flag():
     the CLI hydrates everything from the original run's config_json."""
     args = RunArgs(
         model="placeholder", base_url="http://placeholder",
-        adapter="raw", tier="all", trials=1, concurrency=1,
-        with_perf=True, cluster="dual",
+        tier="all", trials=1, concurrency=1,
+        with_perf=True, note="2 GPUs",
         resume="2026-05-26T07-34_Qwen3.6-27B-FP8",
     )
     argv = build_argv(args, executable="/bin/toolery")
@@ -81,3 +80,11 @@ async def test_spawn_run_calls_subprocess_factory(monkeypatch):
     called_argv = spawn_mock.await_args.args
     assert called_argv[0] == "/fake/toolery"
     assert "--with-perf" in called_argv
+
+
+def test_build_argv_passes_note_and_profile():
+    args = RunArgs(model="m", base_url="http://x", trials=1, concurrency=1,
+                   note="Q5_K_M, 2 GPUs", profile="rp")
+    argv = build_argv(args)
+    assert argv[argv.index("--note") + 1] == "Q5_K_M, 2 GPUs"
+    assert argv[argv.index("--profile") + 1] == "rp"

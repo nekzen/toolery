@@ -301,7 +301,7 @@ class Store:
     def fetch_run_token_totals(self, run_id: str) -> tuple[int, int]:
         """(total_completion_tokens, total_gen_ms) across the run's scenario
         results. Feeds the token-weighted effective tokens/s shown when
-        llama-benchy was skipped. NULLs (old rows / hermes) coalesce to 0."""
+        llama-benchy was skipped. NULLs (old rows) coalesce to 0."""
         with self.conn() as c:
             row = c.execute(
                 "SELECT COALESCE(SUM(completion_tokens),0), COALESCE(SUM(gen_ms),0) "

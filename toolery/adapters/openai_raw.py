@@ -146,7 +146,7 @@ class OpenAIRawAdapter:
     # The budget is enforced here but never shown to the model, so raising the
     # cutoff (Runner.budget_slack) leaves the model's trajectory unchanged up
     # to the strict limit — which is what makes strict_view() exact. Adapters
-    # that put the budget in the prompt (hermes) must not opt in.
+    # that put the budget in the prompt must not opt in.
     supports_budget_slack = True
 
     def __init__(self, base_url: str, api_key: str = "", concurrency: int = 4,

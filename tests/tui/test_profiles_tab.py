@@ -57,6 +57,5 @@ def test_dim_order_covers_all_persona_weight_keys():
 
 def test_adapter_filter_includes_every_adapter():
     assert ProfilesTab._ADAPTER_TO_DB.get("raw") == "raw"
-    assert ProfilesTab._ADAPTER_TO_DB.get("cloud") == "cloud"
-    assert ProfilesTab._ADAPTER_TO_DB.get("hermes") == "hermes"
+    assert set(ProfilesTab._ADAPTER_TO_DB) == {"all", "raw"}
     assert ProfilesTab._ADAPTER_TO_DB.get("all") is None

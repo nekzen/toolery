@@ -15,16 +15,9 @@ from textual.widgets import (
     Static,
 )
 
-from toolery.core.adapter_probe import AdapterStatus
 from toolery.core.endpoint_scanner import EndpointInfo
 from toolery.core.models import Category
 from toolery.core.runner_subprocess import RunArgs
-
-_ADAPTER_LABELS = {
-    "raw":         "raw                - local OpenAI-compatible port",
-    "cloud":       "cloud              - remote OpenAI-compatible API (needs key)",
-    "hermes":      "hermes             - CLI subprocess",
-}
 
 
 class LaunchModal(ModalScreen[RunArgs | None]):
@@ -87,11 +80,9 @@ class LaunchModal(ModalScreen[RunArgs | None]):
 
     BINDINGS = [Binding("escape", "cancel", "Cancel", show=False)]
 
-    def __init__(self, endpoint: EndpointInfo, adapters: dict[str, AdapterStatus],
-                 interrupted_run: dict | None = None) -> None:
+    def __init__(self, endpoint: EndpointInfo, interrupted_run: dict | None = None) -> None:
         super().__init__()
         self._endpoint = endpoint
-        self._adapters = adapters
         self._interrupted_run = interrupted_run
         # Last-known selection per multi-select list, keyed by widget id. Lets
         # the SelectedChanged handler tell "user added a specific" apart from
@@ -134,39 +125,8 @@ class LaunchModal(ModalScreen[RunArgs | None]):
                 yield Label("  Concurrency: ")
                 yield Input(value="4", id="concurrency")
 
-            yield Label("Cluster (DGX Spark topology):")
-            with RadioSet(id="cluster"):
-                for value, label in (
-                    ("single", "1 spark  (single)"),
-                    ("dual",   "2 sparks (dual)"),
-                    ("triple", "3 sparks (triple)"),
-                    ("quad",   "4 sparks (quad)"),
-                    ("octa",   "8 sparks (octa)"),
-                ):
-                    btn = RadioButton(label, id=f"cluster-{value}")
-                    if value == "single":
-                        btn.value = True
-                    yield btn
-
-            yield Label("Harness:")
-            with RadioSet(id="adapter"):
-                # UI exposes 3 options: raw / cloud / hermes.
-                for ui_name, status_key in (
-                    ("raw",    "raw"),
-                    ("cloud",  "cloud"),
-                    ("hermes", "hermes"),
-                ):
-                    status = self._adapters.get(status_key) or self._adapters.get(ui_name)
-                    if status is None:
-                        continue
-                    text = _ADAPTER_LABELS[ui_name]
-                    if not status.available:
-                        text = f"{text}  - disabled ({status.reason})"
-                    btn = RadioButton(text, id=f"adapter-{ui_name}",
-                                      disabled=not status.available)
-                    if ui_name == "raw":
-                        btn.value = True
-                    yield btn
+            yield Label("Note (stored with the run: machine, quant, server build...):")
+            yield Input(value="", placeholder="e.g. Q5_K_M, 2 GPUs, llama.cpp b10902", id="note")
 
             with Horizontal(classes="row"):
                 yield Button("Cancel", id="cancel", variant="default")
@@ -224,23 +184,11 @@ class LaunchModal(ModalScreen[RunArgs | None]):
             return "all"
         return ",".join(sel)
 
-    def _selected_adapter(self) -> str:
-        rs = self.query_one("#adapter", RadioSet)
-        if rs.pressed_button is None:
-            return "raw"
-        return rs.pressed_button.id.removeprefix("adapter-")
-
     def _selected_mode(self) -> str:
         rs = self.query_one("#mode", RadioSet)
         if rs.pressed_button is None:
             return "eval"
         return rs.pressed_button.id.removeprefix("mode-")
-
-    def _selected_cluster(self) -> str:
-        rs = self.query_one("#cluster", RadioSet)
-        if rs.pressed_button is None:
-            return "single"
-        return rs.pressed_button.id.removeprefix("cluster-")
 
     def _build_args(self) -> RunArgs | None:
         try:
@@ -260,14 +208,13 @@ class LaunchModal(ModalScreen[RunArgs | None]):
                 model=self._endpoint.model_id,
                 served_model=self._endpoint.served_model_id,
                 base_url=self._endpoint.base_url,
-                adapter=self._selected_adapter(),
                 tier=self._selected_tier(),
                 category=self._selected_category(),
                 trials=trials,
                 concurrency=concurrency,
                 with_perf=with_perf,
                 perf_only=perf_only,
-                cluster=self._selected_cluster(),
+                note=self.query_one("#note", Input).value.strip(),
             )
         except Exception as e:
             self.app.notify(f"Invalid args: {e}", severity="error")

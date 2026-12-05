@@ -118,7 +118,7 @@ _LEGEND: list[tuple[str, str]] = [
     ("Model",
      "Model identifier as reported by the served endpoint (or as recorded at run time). Multiple rows per model can appear if it was tested with different adapters or on different clusters."),
     ("Adapter",
-     "Tool-use adapter the run was scored against — 'raw' = vanilla OpenAI-compatible tool-calling, 'hermes' = Hermes/Erebus wrapper, etc. Adapters change how tool calls are framed, so scores are NOT comparable across adapters for the same model."),
+     "Tool-use adapter the run was scored against — 'raw' = the OpenAI-compatible endpoint's native tool calls, 'raw-text' = calls written as JSON text accepted (--text-tool-calls). Adapters change how tool calls are framed, so scores are NOT comparable across adapters for the same model."),
     # — aggregate score —
     ("Overall",
      "Tier-weighted mean across every scored scenario. Per-scenario weights: easy=1·, medium=2·, hard=3·, very_hard=4·. Aggregated across the last 5 runs with exponential time decay (half-life 14 days), so older runs influence less but are not dropped."),

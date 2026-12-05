@@ -186,7 +186,7 @@ class Runner:
     # (2026-06-12) showed reasoning models killed mid-first-answer at scale 1.0
     # (37 trials, zero messages in trace, passes of the same scenarios landing
     # at 96-100% of the limit). Default is 2.0 since then; bump higher for
-    # slow cloud/reasoning endpoints (e.g. 4.0).
+    # slow reasoning endpoints (e.g. 4.0).
     timeout_scale: float = 2.0
     # Retry policy for transient adapter failures (429 / timeout / connection
     # reset / 5xx). Genuine model failures (bad tool call, wrong answer, a
@@ -197,7 +197,7 @@ class Runner:
     retry_backoff_base: float = 1.0
     retry_backoff_max: float = 30.0
     # Budget slack (> 1.0): adapters that never show the budget to the model
-    # (raw/cloud — see `supports_budget_slack`) keep going past the scenario's
+    # (see `supports_budget_slack`) keep going past the scenario's
     # tool-call/turn limits up to limit × slack. The strict score is computed
     # on strict_view(), so it is identical to a slack-free run; the
     # budget-independent correctness_score sees the finished run. 1.0 = off.

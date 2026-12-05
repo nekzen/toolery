@@ -229,7 +229,7 @@ class ScenarioResult(BaseModel):
     # Token usage + generation wall-time aggregated from the trace, so the
     # effective tokens/s can be recomputed (token-weighted) at any level
     # without re-reading trace files. Zero when the adapter reports no usage
-    # (e.g. hermes subprocess) or for runs predating capture.
+    # or for runs predating capture.
     prompt_tokens: int = 0
     completion_tokens: int = 0
     gen_ms: int = 0
