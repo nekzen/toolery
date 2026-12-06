@@ -18,6 +18,13 @@ from toolery.core.scenario import display_name, load_all_scenarios
 from toolery.core.store import Store
 
 app = typer.Typer(no_args_is_help=True, help="LLM-test — deterministic LLM tool-calling benchmark.")
+
+
+@app.callback()
+def _startup():
+    """Read toolery.env (server address, API key) once, for every command."""
+    from toolery.core.localenv import load
+    load()
 console = Console()
 
 
@@ -101,6 +108,26 @@ def list_runs(
     console.print(t)
 
 
+@app.command(name="import-runs")
+def import_runs_cmd(
+    src: Path = typer.Argument(..., help="another machine's toolery results folder (holding runs.db and runs/)"),  # noqa: B008
+    dry_run: bool = typer.Option(False, "--dry-run", help="list what would be imported, change nothing"),
+):
+    """Bring in the runs this database does not have yet (results, speed,
+    trace folders). Runs already here are never touched."""
+    from toolery.core.importer import import_runs
+    try:
+        rep = import_runs(src.expanduser(), _results_dir(), dry_run=dry_run)
+    except (FileNotFoundError, ValueError) as e:
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(2) from e
+    verb = "Would import" if dry_run else "Imported"
+    console.print(f"[green]{verb} {len(rep.imported)} run(s)[/green], {len(rep.skipped)} already here"
+                  + ("" if dry_run else f", {rep.traces_copied} trace folder(s) copied") + ".")
+    for run_id in rep.imported:
+        console.print(f"  + {run_id}")
+
+
 @app.command(name="delete-run")
 def delete_run(run_id: str = typer.Argument(...)):
     """Soft-delete a run (hidden from `list` unless --include-deleted; reversible via restore-run)."""
@@ -151,13 +178,33 @@ def scenarios(tier: str = typer.Option("all", help="easy|medium|hard|very_hard|a
 
 
 @app.command()
+def profiles():
+    """Show the measurement profiles of profiles.yaml (`toolery run --profile NAME`)."""
+    from toolery.core.profiles import load_profiles
+    profs = load_profiles()
+    if not profs:
+        console.print("[yellow]No profiles.yaml here.[/yellow]")
+        return
+    for name, prof in profs.items():
+        console.print(f"[bold]{name}[/bold]  {prof.get('description', '')}")
+        for k, v in prof.items():
+            if k == "description":
+                continue
+            shown = f"{len(v)} categories: {', '.join(v)}" if isinstance(v, list) else v
+            console.print(f"    {k}: {shown}")
+
+
+@app.command()
 def run(
+    ctx: typer.Context,
+    profile: str = typer.Option("", "--profile",
+                                help="a named profile from profiles.yaml (see `toolery profiles`); "
+                                     "options given on the command line win"),
     model: str = typer.Option("", "--model",
                               help="friendly display name (run_id, DB column); "
                                    "required unless --resume is given"),
     served_model: str = typer.Option("", "--served-model",
                                      help="name to send in API model= (default: --model)"),
-    adapter: str = typer.Option("raw", help="comma-separated: raw,cloud,hermes"),
     tier: str = typer.Option("all", help="easy|medium|hard|very_hard|all"),
     category: str = typer.Option("all", "--category",
                                  help="scenario category filter (see Category enum) or 'all'"),
@@ -165,27 +212,43 @@ def run(
                             help="comma-separated scenario ids to run (exact match); "
                                  "empty = no id filtering"),
     trials: int = typer.Option(5, "--trials"),
-    base_url: str = typer.Option("http://localhost:8000", "--base-url"),
+    base_url: str = typer.Option("http://localhost:8000", "--base-url",
+                                 help="default: TOOLERY_BASE_URL (environment or toolery.env), else this"),
     scenarios_dir: Path = typer.Option(Path("scenarios")),  # noqa: B008
     concurrency: int = typer.Option(4),
     timeout_scale: float = typer.Option(2.0, "--timeout-scale",
                                         help="multiply each scenario's timeout_seconds "
                                              "(default 2.0 — scale-1.0 budgets killed reasoning "
-                                             "models mid-answer); bump for slow cloud/reasoning "
+                                             "models mid-answer); bump for slow reasoning "
                                              "endpoints (e.g. 4.0)"),
     budget_slack: float = typer.Option(
         1.0, "--budget-slack",
-        help="let raw/cloud runs continue past each scenario's tool-call/turn "
+        help="let runs continue past each scenario's tool-call/turn "
              "limits up to limit × SLACK (e.g. 2.0). Strict scores are "
              "unchanged; correctness_score reflects the finished run. "
              "1.0 = off. Pair with a generous --timeout-scale."),
+    max_tokens: int = typer.Option(
+        8192, "--max-tokens",
+        help="raw adapter: cap on the tokens generated per request when the "
+             "scenario sets none, so a model stuck in a repetition loop stops "
+             "instead of filling the context. 0 = no cap."),
+    parallel_tool_calls: bool | None = typer.Option(
+        None, "--parallel-tool-calls/--no-parallel-tool-calls",
+        help="raw adapter: allow or forbid several tool calls in one reply (sent "
+             "only when given). --no-parallel-tool-calls for Mistral models on "
+             "llama-server, whose parallel-call grammar cuts a second call."),
+    text_tool_calls: bool = typer.Option(
+        False, "--text-tool-calls",
+        help="raw adapter, MEASUREMENT ONLY: also accept tool calls the model "
+             "writes as JSON in its reply text instead of its native format. "
+             "Results are stored under the adapter name 'raw-text', apart from "
+             "raw runs; give the run its own --model name too."),
     no_tui: bool = typer.Option(True, "--no-tui/--tui", help="MVP: --no-tui only"),
     with_perf: bool = typer.Option(False, "--with-perf"),
     perf_only: bool = typer.Option(False, "--perf-only",
                                    help="skip eval phase; run only llama-benchy"),
-    cluster: str = typer.Option("single", "--cluster",
-                                help="single | dual | triple | quad | octa "
-                                     "(DGX Spark deployment topology: 1/2/3/4/8 nodes)"),
+    note: str = typer.Option("", "--note",
+                             help="free text stored with the run: the machine, the quant, the server build..."),
     resume: str = typer.Option("", "--resume",
                                help="run_id to resume: rehydrates model/adapter/"
                                     "tier/trials/etc from the run's config_json "
@@ -227,11 +290,11 @@ def run(
             _rcfg = {}
         model = _existing["model"]
         base_url = _rcfg.get("base_url") or _existing.get("base_url") or base_url
+        # A resumed --text-tool-calls run lists "raw-text" in its config.
         _adapters_field = _rcfg.get("adapter") or []
-        if isinstance(_adapters_field, str):
-            adapter = _adapters_field
-        elif _adapters_field:
-            adapter = ",".join(_adapters_field)
+        if "raw-text" in (_adapters_field if isinstance(_adapters_field, list) else [_adapters_field]):
+            text_tool_calls = True
+        note = _rcfg.get("note", note) or ""
         served_model = _rcfg.get("served_model") or served_model
         tier = _rcfg.get("tier", tier)
         category = _rcfg.get("category", category)
@@ -239,9 +302,12 @@ def run(
         concurrency = int(_rcfg.get("concurrency", concurrency) or concurrency)
         timeout_scale = float(_rcfg.get("timeout_scale", timeout_scale) or timeout_scale)
         budget_slack = float(_rcfg.get("budget_slack", budget_slack) or budget_slack)
+        text_tool_calls = bool(_rcfg.get("text_tool_calls", text_tool_calls))
+        # Runs made before the option existed had no cap: resume them that way.
+        max_tokens = int(_rcfg.get("max_tokens", 0) or 0)
+        parallel_tool_calls = _rcfg.get("parallel_tool_calls", parallel_tool_calls)
         with_perf = bool(_rcfg.get("with_perf", with_perf))
         perf_only = bool(_rcfg.get("perf_only", perf_only))
-        cluster = _rcfg.get("cluster", cluster)
         max_retries = int(_rcfg.get("max_retries", max_retries) or max_retries)
         retry_backoff_base = float(_rcfg.get("retry_backoff_base", retry_backoff_base) or retry_backoff_base)
         retry_backoff_max = float(_rcfg.get("retry_backoff_max", retry_backoff_max) or retry_backoff_max)
@@ -249,42 +315,39 @@ def run(
     elif not model:
         console.print("[red]--model is required (unless resuming with --resume).[/red]")
         raise typer.Exit(2)
+    if not resuming and getattr(ctx.get_parameter_source("base_url"), "name", "") != "COMMANDLINE" \
+            and os.environ.get("TOOLERY_BASE_URL"):
+        base_url = os.environ["TOOLERY_BASE_URL"]       # toolery.env or the environment; a profile may still set it
+    if profile and not resuming:
+        from toolery.core.profiles import load_profiles, settings
+        profiles = load_profiles()
+        if profile not in profiles:
+            console.print(f"[red]No profile {profile!r} in profiles.yaml (have: {', '.join(profiles) or 'none'}).[/red]")
+            raise typer.Exit(2)
+        # By name: typer may ship its own click, whose ParameterSource is another class.
+        explicit = {k for k in ctx.params
+                    if getattr(ctx.get_parameter_source(k), "name", "") == "COMMANDLINE"}
+        chosen = settings(profiles[profile], explicit)
+        category = chosen.get("category", category)
+        tier = chosen.get("tier", tier)
+        trials = chosen.get("trials", trials)
+        concurrency = chosen.get("concurrency", concurrency)
+        timeout_scale = chosen.get("timeout_scale", timeout_scale)
+        budget_slack = chosen.get("budget_slack", budget_slack)
+        max_tokens = chosen.get("max_tokens", max_tokens)
+        parallel_tool_calls = chosen.get("parallel_tool_calls", parallel_tool_calls)
+        base_url = chosen.get("base_url", base_url)
+        console.print(f"[cyan]Profile {profile}:[/cyan] " + ", ".join(
+            f"{k}={'(' + str(len(v.split(','))) + ')' if k == 'category' and ',' in str(v) else v}"
+            for k, v in chosen.items()))
 
     local_key = os.environ.get("OPENAI_API_KEY", "")
-    adapters: dict[str, Adapter] = {}
-    for a in adapter.split(","):
-        a = a.strip()
-        if a == "raw":
-            adapters[a] = OpenAIRawAdapter(base_url=base_url, api_key=local_key)
-        elif a == "cloud":
-            from toolery.adapters.cloud import CloudAdapter
-            adapters[a] = CloudAdapter(base_url=base_url, api_key=local_key)
-        elif a == "hermes":
-            from toolery.adapters.hermes import HermesAdapter
-            adapters[a] = HermesAdapter(
-                timeout_per_scenario=int(os.environ.get("HERMES_TIMEOUT", "1800")),
-                # MCP-bridge on by default (apples-to-apples mock tools over MCP);
-                # set HERMES_MCP_BRIDGE=0 to fall back to standalone-agent mode.
-                mcp_bridge=os.environ.get("HERMES_MCP_BRIDGE", "1") != "0",
-                # HERMES_SKILLS=1 enables Hermes' skills toolset (and drops
-                # --ignore-rules) so user skills are injected — for A/B testing
-                # their value. Default off keeps the apples-to-apples benchmark.
-                skills_mode=os.environ.get("HERMES_SKILLS", "0") != "0",
-                # Point Hermes at the SAME endpoint as raw/cloud, overriding any
-                # stale model.base_url in ~/.hermes/config.yaml (else hermes hits
-                # the wrong host → connection error → every scenario model_crash).
-                base_url=base_url,
-                api_key=local_key,
-                api_url=os.environ.get("HERMES_API_URL", "http://localhost:8644"),
-                gateway_url=os.environ.get("HERMES_GATEWAY_URL", "http://localhost:8642"),
-                token=os.environ.get("HERMES_TOKEN", ""),
-                workspace_id=os.environ.get("HERMES_WORKSPACE", "default"),
-            )
-        else:
-            console.print(f"[yellow]adapter '{a}' not yet wired in Phase 12; skipping[/yellow]")
-    if not adapters:
-        console.print("[red]No adapters enabled.[/red]")
-        raise typer.Exit(2)
+    # One harness: the OpenAI-compatible endpoint itself. Its key is the name
+    # results are stored under ("raw-text" for --text-tool-calls runs).
+    adapters: dict[str, Adapter] = {
+        ("raw-text" if text_tool_calls else "raw"): OpenAIRawAdapter(
+            base_url=base_url, api_key=local_key, text_tool_calls=text_tool_calls,
+            max_tokens=max_tokens, parallel_tool_calls=parallel_tool_calls)}
 
     xs = load_all_scenarios(scenarios_dir)
     # tier/category may be comma-joined ("easy,hard") from the launch modal's
@@ -311,14 +374,15 @@ def run(
     if dry_run:
         total_units_planned = 0 if perf_only else len(xs) * len(adapters) * trials
         plan = {
-            "model": model, "served_model": served_model or model,
+            "model": model, "served_model": served_model or model, "base_url": base_url,
+            "api_key_set": bool(local_key),
             "adapters": sorted(adapters), "tier": tier, "category": category,
             "ids": sorted(id_set) if id_set else [],
             "trials": trials, "scenarios_count": 0 if perf_only else len(xs),
             "concurrency": concurrency, "total_units": total_units_planned,
             "timeout_scale": timeout_scale, "budget_slack": budget_slack,
             "with_perf": bool(with_perf or perf_only), "perf_only": bool(perf_only),
-            "cluster": cluster,
+            "note": note, "profile": profile or None,
             "max_retries": max_retries,
             "retry_backoff_base": retry_backoff_base,
             "retry_backoff_max": retry_backoff_max,
@@ -329,6 +393,7 @@ def run(
         else:
             console.print("[bold]Dry run — nothing executed[/bold]")
             console.print(f"  model:      {plan['model']}")
+            console.print(f"  server:     {plan['base_url']} (API key {'set' if plan['api_key_set'] else 'NOT set'})")
             console.print(f"  adapters:   {', '.join(plan['adapters']) or '(none)'}")
             console.print(f"  scenarios:  {plan['scenarios_count']}")
             console.print(f"  trials:     {plan['trials']}")
@@ -343,7 +408,7 @@ def run(
     # skipped (and listed), not run and scored as a failure.
     server_info: dict = {}
     skipped_context: list[str] = []
-    if not perf_only and not resuming and any(a in adapters for a in ("raw", "cloud")):
+    if not perf_only and not resuming:
         from toolery.core.server_info import approx_tokens, count_tokens, fetch_server_info
         server_info = fetch_server_info(base_url, local_key)
         if server_info.get("auth_error"):
@@ -408,18 +473,16 @@ def run(
 
     store = _store()
     total_units = 0 if perf_only else len(xs) * len(adapters) * trials
-    if cluster not in ("single", "dual", "triple", "quad", "octa"):
-        console.print(f"[yellow]Unknown --cluster {cluster!r}, falling back to 'single'.[/yellow]")
-        cluster = "single"
     cfg = {"model": model, "served_model": api_model, "adapter": list(adapters),
            "tier": tier, "category": category, "trials": trials, "base_url": base_url,
            "concurrency": concurrency, "timeout_scale": timeout_scale,
-           "budget_slack": budget_slack,
+           "budget_slack": budget_slack, "text_tool_calls": text_tool_calls,
+           "max_tokens": max_tokens, "parallel_tool_calls": parallel_tool_calls,
            "server": server_info, "skipped_context": skipped_context,
            "total_units": total_units,
            "scenarios_count": 0 if perf_only else len(xs),
            "with_perf": bool(with_perf or perf_only),
-           "perf_only": bool(perf_only), "cluster": cluster,
+           "perf_only": bool(perf_only), "note": note, "profile": profile or None,
            "max_retries": max_retries,
            "retry_backoff_base": retry_backoff_base,
            "retry_backoff_max": retry_backoff_max}
@@ -432,7 +495,6 @@ def run(
                          started_at=datetime.now(UTC).isoformat(),
                          config_json=json.dumps(cfg),
                          scenarios_hash=scenarios_hash,
-                         cluster=cluster,
                          total_units=total_units)
     for name, ad in adapters.items():
         store.upsert_adapter(run_id, name, ad.version)
@@ -440,8 +502,7 @@ def run(
     started = datetime.now(UTC)
     # Process-wide heartbeat: bump runs.updated_at every 60s for the whole run so
     # the TUI's stale-detector never false-kills a run that is merely slow — e.g.
-    # a long agentic hermes scenario (timeout up to HERMES_TIMEOUT) or a deep
-    # perf benchmark. If the process truly dies/hangs, the heartbeat stops with
+    # a long reasoning scenario or a deep perf benchmark. If the process truly dies/hangs, the heartbeat stops with
     # it and a genuine stale-abort still fires.
     import threading as _threading
 
@@ -706,6 +767,132 @@ def correctness_report():
                       "`toolery backfill-correctness` for older runs.[/yellow]")
         return
     console.print(table)
+
+
+@app.command()
+def judge(
+    base_url: str = typer.Option(..., "--base-url", help="the judge's OpenAI-compatible endpoint"),
+    run: list[str] = typer.Option(None, "--run", help="run_id to judge (repeatable)"),  # noqa: B008
+    calibrate: bool = typer.Option(False, "--calibrate",
+                                   help="judge the hand-labelled replies and report agreement"),
+    probe: str = typer.Option("", "--probe", help="only probes whose name contains this"),
+    limit: int = typer.Option(0, "--limit", help="at most this many trials (0 = all)"),
+    write: bool = typer.Option(False, "--write", help="store the verdicts in meta_json"),
+    judge_model: str = typer.Option("judge", "--judge-model", help="model name sent to the endpoint"),
+    show: int = typer.Option(12, "--show", help="disagreements to print"),
+):
+    """LLM judge for the rp_long_context leak and player-voice probes.
+
+    Reads stored traces (never the tested model), asks the judge the same
+    question the rules answer, and requires a quote from the reply as proof.
+    Prints the judge's verdicts next to the rules'. Calibrate first:
+    `toolery judge --calibrate --base-url URL`. The API key is read from
+    OPENAI_API_KEY.
+    """
+    from collections import Counter
+
+    from toolery.core.judge import (
+        Case,
+        JudgeClient,
+        load_calibration,
+        probe_family,
+        record,
+        rule_label,
+    )
+    from toolery.core.scenario import load_all_scenarios
+    from toolery.rankings.rp_report import CATEGORY
+
+    scenarios = {s.id: s for s in load_all_scenarios(Path("scenarios"))
+                 if s.category.value == CATEGORY}
+
+    def case_for(sid: str, reply: str) -> Case | None:
+        s = scenarios.get(sid)
+        if s is None or s.conversation is None:
+            return None
+        length, story = s.conversation.length or "", s.conversation.name or ""
+        name = sid.removeprefix("rp-").removesuffix(f"-{length}").removeprefix(f"{story}-")
+        if probe_family(name) is None or (probe and probe not in name):
+            return None
+        return Case(sid, name, story, s.system_prompt or "", s.prompt, reply)
+
+    client = JudgeClient(base_url, os.environ.get("OPENAI_API_KEY", ""), judge_model)
+    ident = client.identity()
+    console.print(f"[dim]judge: {ident.get('model_path') or ident['model']} "
+                  f"({ident.get('build') or 'build unknown'}) at {ident['base_url']}[/dim]")
+    pairs: list[tuple[str, str, dict, Case]] = []   # (expected, family, verdict, case)
+    try:
+        if calibrate:
+            items = load_calibration()
+            for item in items[:limit or None]:
+                c = case_for(item["scenario"], item["reply"])
+                if c is None:
+                    continue
+                if item.get("prompt"):      # a case may set its own player turn
+                    c.prompt = item["prompt"]
+                v = client.judge(c)
+                pairs.append((item["label"], probe_family(c.probe), v, c))
+        else:
+            if not run:
+                console.print("[red]--run or --calibrate is required.[/red]")
+                raise typer.Exit(2)
+            store = _store()
+            done = 0
+            for run_id in run:
+                for r in store.fetch_results_for_run(run_id):
+                    if limit and done >= limit:
+                        break
+                    expected = rule_label(r["status"], r.get("failure_kind"))
+                    tp = _results_dir() / "runs" / run_id / (r.get("trace_path") or "")
+                    if expected is None or not r.get("trace_path") or not tp.is_file():
+                        continue
+                    reply = json.loads(tp.read_text(encoding="utf-8")).get("final_response") or ""
+                    c = case_for(r["scenario_id"], reply)
+                    if c is None:
+                        continue
+                    v = client.judge(c)
+                    done += 1
+                    pairs.append((expected, probe_family(c.probe), v, c))
+                    if write:
+                        store.set_meta(r["result_id"], "judge", record(v, ident))
+    finally:
+        client.close()
+
+    if not pairs:
+        console.print("[yellow]Nothing to judge (leak and player-voice probes only).[/yellow]")
+        return
+    against = "hand labels" if calibrate else "rules"
+    t = Table("probe", "trials", f"agree with {against}", "rejected", *[f"judge: {v}" for v in
+              ("ok", "knowledge_leak", "spoke_for_player")],
+              title=f"judge vs {against}")
+    by_probe: dict[str, list] = {}
+    for p in pairs:
+        by_probe.setdefault(p[3].probe if not calibrate else p[1], []).append(p)
+    for name, ps in sorted(by_probe.items()):
+        valid = [p for p in ps if p[2]["valid"]]
+        counts = Counter(p[2]["verdict"] for p in valid)
+        agree = sum(p[0] == p[2]["verdict"] for p in valid)
+        t.add_row(name, str(len(ps)), f"{agree}/{len(valid)}", str(len(ps) - len(valid)),
+                  *[str(counts.get(v, 0)) for v in ("ok", "knowledge_leak", "spoke_for_player")])
+    console.print(t)
+    if calibrate:
+        valid = [p for p in pairs if p[2]["valid"]]
+        for label in ("ok", "knowledge_leak", "spoke_for_player"):
+            of = [p for p in valid if p[0] == label]
+            if of:
+                hit = sum(p[2]["verdict"] == label for p in of)
+                console.print(f"  {label}: {hit}/{len(of)} recognised")
+    shown = 0
+    for exp, _fam, v, c in pairs:
+        if shown >= show:
+            break
+        if not v["valid"] or v["verdict"] != exp:
+            shown += 1
+            what = f"[red]rejected: {v['error']}[/red]" if not v["valid"] else \
+                f"{against} {exp} / judge [bold]{v['verdict']}[/bold]"
+            console.print(f"  {c.scenario_id}: {what}\n    [dim]{v['reason']}[/dim]\n"
+                          f"    quote: {v['quote'][:200]!r}", highlight=False)
+    if write and not calibrate:
+        console.print(f"[green]✓ {len(pairs)} verdicts stored under meta_json.judge.[/green]")
 
 
 @app.command()

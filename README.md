@@ -3,404 +3,282 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 
-**Toolery is a deterministic LLM tool-calling benchmark.** It runs a model
-through a fixed, versioned set of scenarios that each expose a small set of
-mock tools, scores every trial with deterministic assertions (no LLM judge —
-$0 cost, fully reproducible), and aggregates results into per-model rankings
-across a matrix of capability dimensions.
+**Toolery measures how well a model calls tools, through its own server.** It
+sends a fixed, versioned set of scenarios to an OpenAI-compatible endpoint
+(llama.cpp, vLLM, a hosted API), gives the model mock tools with canned
+responses, and grades every trial with deterministic checks. No model grades
+the score, so a run costs nothing beyond the inference and can be re-scored
+later from its stored traces.
+
+It ships **280 scenarios**: 200 on tool use, code, restraint, structured
+output and reasoning, across 20 categories and 4 tiers, and 80 long-context
+roleplay probes. Results go to a local SQLite database, and a terminal UI
+shows them.
+
+Toolery is a fork of karol.palys' toolery 0.4.1. See the
+[CHANGELOG](CHANGELOG.md) for what changed since.
+
+![Rankings: each model's latest run on a profile](docs/screenshots/rankings.svg)
+
+*Screenshots are rendered from demo data (`scripts/make_screenshots.py`): the
+`demo-*` models and their scores are fictional.*
 
 ---
 
-## Overview
+## Install
 
-Toolery ships **250 scenarios** across **4 difficulty tiers**
-(`easy` / `medium` / `hard` / `very_hard`) and **21 categories** (coding,
-debugging, security review, data analysis, fact verification, and more).
-Each scenario is a self-contained YAML file describing:
-
-- a **prompt** the model receives,
-- the **tools** it may call (mock implementations — no network/DB access),
-- **canned tool responses** the mock runtime returns when the model calls
-  those tools,
-- a **budget** (max tool calls, max turns, timeout),
-- and a set of **scoring checks** (required / forbidden / partial) that
-  deterministically grade the transcript.
-
-Toolery talks to the model under test through an **adapter**:
-
-| Adapter | What it does |
-|---|---|
-| `raw` | Calls a local OpenAI-compatible endpoint directly with the standard `tools` API. The baseline measurement of a model's own tool-calling. |
-| `cloud` | Same OpenAI-compatible protocol, against a remote/hosted API (`OPENAI_API_KEY` / `ANTHROPIC_API_KEY`). |
-| `hermes` | Spawns the `hermes` CLI as a subprocess and reconstructs the trace from its session store — measures what an agent harness adds or breaks relative to `raw`. |
-
-Every trial is scored by the checks declared in the scenario's YAML
-(see [Check types](#check-types)), rolled up into a pass/partial/fail
-status, and aggregated into **ranking dimensions** — coding, debugging,
-safety, tool selection, etc. — that make up the capability matrix (see
-[Ranking dimensions](#ranking-dimensions)). On top of the raw scores,
-Toolery can also evaluate a run against **role-based thresholds** (Coder,
-Security-Auditor, Data-Analyst, …) to answer "is this model adequate for
-job X?" (see [Role-based thresholds](#role-based-thresholds)).
-
----
-
-## Screenshots
-
-Illustrative captures of the TUI (`toolery tui`), rendered from seeded
-**demo data** — the `demo-*` models and every score shown are fictional.
-
-![Rankings tab — capability matrix with per-column podium](docs/screenshots/rankings.svg)
-
-| Profiles — persona ranking + role viability | Compare — head-to-head |
-|---|---|
-| ![Profiles tab](docs/screenshots/profiles.svg) | ![Compare tab](docs/screenshots/compare.svg) |
-
-| Scenarios — cross-model view | History — recorded runs |
-|---|---|
-| ![Scenarios tab](docs/screenshots/scenarios.svg) | ![History tab](docs/screenshots/history.svg) |
-
----
-
-## Installation
-
-Requires **Python 3.11+**. The project uses
-[uv](https://docs.astral.sh/uv/) and a `hatchling` build backend.
+Requires **Python 3.11+** and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-# Straight from GitHub (not published on PyPI)
-pip install git+https://github.com/nekzen/toolery.git
-
-# With uv (recommended — manages an isolated virtualenv for you)
-uv pip install git+https://github.com/nekzen/toolery.git
-
-# From source
 git clone https://github.com/nekzen/toolery.git
 cd toolery
-uv sync                 # base install
-uv sync --extra dev     # + pytest, ruff, mypy (needed for tests)
-uv sync --extra perf    # + llama-benchy (throughput benchmarking)
-uv sync --extra mcp     # + MCP bridge exposing the mock tools to MCP-aware
-                        #   agents like hermes (see docs/hermes-mcp-bridge.md)
-
-# Extras combine — all three forms below are equivalent:
-uv sync --extra dev,perf,mcp                    # comma-separated (recent uv)
-uv sync --extra dev --extra perf --extra mcp    # repeated flag (any uv version)
-uv sync --all-extras                            # everything, future-proof
+uv sync                      # base install
+uv sync --extra perf         # + llama-benchy, for speed measurements
+uv sync --extra dev          # + pytest and ruff, for development
+uv sync --all-extras         # everything
 ```
 
-Everything below is invoked as `uv run toolery …` when installed from
-source (no manual venv activation needed). If you `pip install`ed into an
-active environment, drop the `uv run` prefix and call `toolery` directly.
+Commands below are written `toolery …`; from the source folder, run them as
+`uv run toolery …`.
 
 ---
 
-## Quick start
+## Configure
+
+**The server and its key: `toolery.env`.** Copy the example and fill it in.
+The file is never committed, and every toolery command run from this folder
+reads it.
 
 ```bash
-# 1. Point Toolery at your running model server
-export TOOLERY_BASE_URL=http://localhost:8000
-
-# 2. Smoke test: a handful of easy scenarios, raw adapter, 3 trials each
-uv run toolery run --model my-model --adapter raw --tier easy --trials 3
-
-# 3. Full run: all tiers, 5 trials
-uv run toolery run --model my-model --adapter raw --tier all --trials 5
-
-# 4. List recorded runs
-uv run toolery list
-
-# 5. Regenerate and view the ranking tables
-uv run toolery rankings --regen
-uv run toolery rankings --dimension overall
-
-# 6. Or explore everything in the terminal UI
-uv run toolery tui
+cp toolery.env.example toolery.env
 ```
-
-A run writes scenario traces and scores under `./results/` (SQLite +
-per-run JSON) and regenerates ranking markdown under `results/rankings/`.
-
----
-
-## Evaluating a model end to end
-
-The quick start answers "does it run?". This walk-through answers "is this
-model viable for my work, on my hardware?" — here, a reasoning model served
-by llama.cpp on a machine where it runs slowly (e.g. LPDDR5x unified
-memory), the situation where time and budget limits most distort scores.
-
-**1. Name the configuration, not just the model.** `--model` is the run's
-identity in every ranking. Put into it whatever you vary between runs —
-quantization, backend build, context size — so different setups never
-blend into one row:
 
 ```bash
-MODEL="Qwen3.6-27B-Thinking@Q6_K-ctx32k"
+# toolery.env
+TOOLERY_BASE_URL=http://localhost:8000
+OPENAI_API_KEY=your-key            # only if the server requires one
 ```
 
-**2. Calibrate the timeout on a small slice.** Timeouts are wall-clock:
-they measure hardware, server concurrency and reasoning length as much as
-the model. Run the categories with the shortest limits, one trial each:
+The file holds `KEY=VALUE` lines and nothing is executed. It can
+`include` another file, and `$VAR` is expanded, so a secrets file you
+already keep can be reused as is:
 
 ```bash
-uv run toolery run --model "$MODEL" --trials 1 --timeout-scale 8 \
-  --category code_review,creative_writing,security_audit
+include ~/path/to/secrets.env
+OPENAI_API_KEY=$NAME_OF_THE_KEY_IN_THAT_FILE
 ```
 
-Check the run's failure kinds (TUI → History → the run's details). If
-`timeout` is still more than a few percent of trials, raise the scale (12,
-16, …) and repeat. A timeout should catch a hung request, not grade speed.
-Then soft-delete the calibration run so it doesn't count in the rankings:
-`uv run toolery delete-run <run_id>`.
+A variable already set in your environment wins over the file, and
+`--base-url` wins over both.
 
-**3. Run the full suite with budget slack and the perf phase:**
+**What to measure: profiles.** A measurement is usually one of a few fixed
+sets of options. `profiles.yaml` names them:
 
-```bash
-uv run toolery run --model "$MODEL" --tier all --trials 5 \
-  --timeout-scale 8 --budget-slack 2.0 --with-perf
-```
-
-`--budget-slack 2.0` lets the model continue past each scenario's tool-call
-limit: strict scores stay exactly what a normal run gives, while
-`correctness_score` shows what it would have done without the limit (see
-[Budget slack](#advanced-usage)). `--with-perf` fills the PP t/s / Gen t/s
-columns, so speed is reported on its own instead of leaking into the scores
-through timeouts.
-
-**4. Read the results.**
-
-```bash
-uv run toolery efficiency --role coder       # capability vs cost, side by side
-uv run toolery correctness-report            # strict score vs correctness, per model
-uv run toolery roles check <run_id> coder    # ADEQUATE / NOT ADEQUATE, per category
-uv run toolery tui                           # Profiles tab: role viability board
-```
-
-| What you see | What it usually means | Lever |
+| Profile | Categories | Purpose |
 |---|---|---|
-| Many `timeout` failures | Serving speed, not capability | Raise `--timeout-scale`; check concurrency ([Serving backend notes](#serving-backend-notes)) |
-| Many `budget_violated`, correctness well above score | Capable but inefficient — a real finding, reported separately | Weigh it against your use: efficiency matters more for agents than for one-off questions |
-| Correctness ≈ score | The budget is not what limits this model | — |
-| Several models stuck at the same score in a dimension | A scenario nobody can pass — suspect the scenario, not the models | Check it with `scripts/golden_probe.py` |
+| `tools` | every category but roleplay (20) | Tool use, restraint, structured output, code, reasoning. |
+| `coder` | `coding`, `debugging`, `code_review` | Writing, fixing and reviewing code. |
+| `rp` | `rp_long_context` | Long-context roleplay probes, 8k to 64k tokens. |
 
-**5. Compare like with like.** Keep the backend, its flags,
-`--timeout-scale` and `--budget-slack` identical across the models you
-compare. Each run's config records the last two (`toolery list --json`).
+All three run 5 trials, one at a time (`concurrency: 1`), with a generous
+timeout (`timeout_scale: 8`); `tools` and `coder` also set
+`budget_slack: 2` (see [Scoring](#how-the-score-works)). `toolery profiles`
+shows what each one sets.
+
+Your own profiles go in `profiles.local.yaml`, which is never committed. A
+new name is added; a name that already exists in `profiles.yaml` is
+replaced. The keys are `category` (a list, or `all`), `tier`, `trials`,
+`concurrency`, `timeout_scale`, `budget_slack`, `max_tokens`,
+`parallel_tool_calls` and `base_url`.
+
+```yaml
+# profiles.local.yaml
+quick:
+  description: "A short smoke test."
+  category: [tool_selection, parameter_precision]
+  tier: easy
+  trials: 1
+```
 
 ---
 
-## CLI commands
-
-All commands are subcommands of `toolery` (`uv run toolery <command>
---help` for the authoritative, live option list).
-
-### `toolery list`
-
-List recorded benchmark runs.
+## Measure a model
 
 ```bash
-toolery list [--json] [--include-deleted]
+toolery run --model Qwen3.6-27B --profile tools --note "Q6_K · llama.cpp b8200 · ctx 32k"
 ```
 
-| Flag | Meaning |
+- `--model` is the run's identity in every view. Keep it short: one name per
+  model you want to compare.
+- `--note` is free text stored with the run, shown in Rankings and History.
+  Put there what describes the setup: the quant, the machine, the server
+  build, the context size.
+- `--profile` applies a profile. Any option given on the command line wins
+  over it (`--profile coder --trials 2`).
+- `--served-model` is the name sent in the request when the server expects
+  another one than `--model`.
+
+Other options you will use:
+
+| Option | Effect |
 |---|---|
-| `--json` | Emit machine-readable JSON instead of a table. |
-| `--include-deleted` | Also show soft-deleted runs. |
+| `--dry-run` | Prints the plan (server, whether a key is set, profile, note, number of trials) and calls nothing. Add `--json` for a machine-readable plan. |
+| `--resume RUN_ID` | Continues an interrupted run from its first missing trial, with its stored options. |
+| `--with-perf` | Also measures speed with llama-benchy (needs the `perf` extra). Off by default: speed is a separate question from capability. |
+| `--perf-only` | Speed only, no scenarios. |
+| `--category`, `--tier`, `--ids` | Pick scenarios without a profile. |
+| `--trials`, `--concurrency`, `--timeout-scale`, `--budget-slack`, `--max-tokens` | What a profile sets, one by one. |
+| `--no-parallel-tool-calls` | Asks the server for one tool call per turn. |
+| `--text-tool-calls` | Accepts tool calls written as JSON in the reply text (stored as adapter `raw-text`, apart from native calls; give the run its own `--model` name). |
+| `--max-retries` | Retries transient failures only (429, 5xx, timeouts, connection resets), never a wrong answer. |
 
-### `toolery scenarios`
+`toolery run --help` lists every option.
 
-List scenarios available in the scenario set on disk.
+**From the TUI.** `toolery tui` → Home → *Scan endpoints* finds the servers
+running on this machine; *RUN TEST* opens the launch window. Pick a profile
+(or *custom* to choose categories and tiers), write the note, and start.
+The launch window runs the evaluation only unless you ask for speed.
 
-```bash
-toolery scenarios [--tier easy|medium|hard|very_hard|all] [--json]
-```
-
-| Flag | Meaning |
-|---|---|
-| `--tier` | Filter by difficulty tier (default `all`). |
-| `--json` | Emit machine-readable JSON (`id`, `tier`, `category`, `domain`, `tools`, `title`) instead of a table. |
-| `dir` (positional-less option, defaults to `scenarios`) | Override the scenarios directory. |
-
-### `toolery run`
-
-Run scenarios against a model and score them.
-
-```bash
-toolery run --model my-model [options]
-```
-
-| Flag | Meaning |
-|---|---|
-| `--model` | Friendly display name, used as the run's identity in the DB. Required unless `--resume` is given. |
-| `--served-model` | Model name sent as `model=` in the API request (defaults to `--model`). Use when the display name and the served model id differ. |
-| `--adapter` | Comma-separated: `raw`, `cloud`, `hermes` (default `raw`). Multiple adapters run the same scenario set once per adapter. |
-| `--tier` | `easy \| medium \| hard \| very_hard \| all` (default `all`). |
-| `--category` | Scenario category filter (see [Categories](#categories)) or `all`. |
-| `--ids` | Comma-separated exact scenario ids to run; empty means no id filtering. |
-| `--trials` | Number of trials per scenario (default 5). |
-| `--concurrency` | Number of scenarios executed in parallel (default 4). |
-| `--timeout-scale` | Multiplier applied to each scenario's `timeout_seconds` (default 2.0). Raise for slow cloud/reasoning endpoints. |
-| `--budget-slack` | Let `raw`/`cloud` runs continue past each scenario's tool-call/turn limits up to limit × SLACK (default 1.0 = off). Strict scores are unchanged; `correctness_score` reflects the finished run. See [Budget slack](#advanced-usage). |
-| `--base-url` | Endpoint for `raw`/`cloud` adapters (default `http://localhost:8000`). |
-| `--cluster` | Deployment topology label: `single \| dual \| triple \| quad \| octa`. Purely metadata — tracks which node configuration produced a run. |
-| `--json` | With `--dry-run`, emit the plan as JSON instead of text. |
-| `--dry-run` | Validate the scenario/adapter/filter selection and print the planned unit count without executing anything. |
-| `--max-retries` | Retry attempts for **transient** adapter failures only (HTTP 429, timeout, connection reset, 5xx). Genuine model failures (bad tool call, wrong answer) are never retried. Default 0 (no retries). |
-| `--retry-backoff-base` | Seconds — base of the exponential backoff between retries (`base * 2**attempt`). Default 1.0. |
-| `--retry-backoff-max` | Seconds — cap on the exponential backoff delay. Default 30.0. |
-| `--resume <run_id>` | Rehydrate model/adapter/tier/trials/etc. from a previous run's stored config and continue from the next not-yet-run unit. |
-| `--with-perf` | Also run the llama-benchy throughput benchmark for this run. The PP t/s / Gen t/s columns (TUI rankings, compare) only fill in for runs that included this phase — a plain `run` records no throughput. The TUI launch modal defaults to "Eval + perf"; the CLI defaults to eval only. |
-| `--perf-only` | Skip the eval phase; run only llama-benchy. |
-
-Not every flag listed above appears literally in `--help` (some, like
-`--with-tools`, do not exist as scenario filters on `run`/`scenarios`
-today — filter by `--ids` or `--category` instead).
-
-### `toolery compare`
-
-Diff two runs, including McNemar significance.
-
-```bash
-toolery compare <run_a> <run_b> [--out path.md] [--json]
-```
-
-| Flag | Meaning |
-|---|---|
-| `--out` | Output path for the markdown report (default `results/compare/<a>__vs__<b>.md`). |
-| `--json` | Emit the comparison as JSON to stdout instead of writing a markdown report. |
-
-### `toolery rankings`
-
-Regenerate or inspect the ranking tables.
-
-```bash
-toolery rankings [--regen] [--dimension overall|coding|...|all]
-```
-
-| Flag | Meaning |
-|---|---|
-| `--regen` | Recompute rankings from stored runs and write markdown under `results/rankings/`. |
-| `--dimension` | Restrict to one dimension, or `all` (default) for every dimension in [Ranking dimensions](#ranking-dimensions). |
-
-### `toolery tui`
-
-```bash
-toolery tui
-```
-
-Launches the Textual terminal dashboard: discover endpoints, launch runs,
-and browse rankings/scenarios/history without leaving the terminal.
-
-### `toolery perf`
-
-Run the llama-benchy throughput benchmark only (no scoring).
-
-```bash
-toolery perf --model my-model [--base-url http://localhost:8000] [--pp 4096] [--tg 512] [--depth 0,4096,8192] [--runs 3]
-```
-
-### `toolery roles list`
-
-List all available role profiles and their required thresholds.
-
-```bash
-toolery roles list
-```
-
-### `toolery roles check`
-
-Check whether a run meets a role's minimum pass-rate thresholds.
-
-```bash
-toolery roles check <run_id> <role_key> [--json]
-```
-
-Prints a per-category table (required threshold vs. actual pass rate) and
-an overall verdict: **ADEQUATE** or **NOT ADEQUATE**. Exits non-zero when
-the verdict is NOT ADEQUATE (useful in CI-style gating). See
-[Role-based thresholds](#role-based-thresholds).
-
-### `toolery roles rank`
-
-Rank all (model, adapter) pairs by a role's weighted score.
-
-```bash
-toolery roles rank <role_key> [--regen] [--top 20]
-```
-
-### `toolery efficiency`
-
-Capability next to cost, per model — no thresholds. How much budget is
-"enough" depends on the job; this view draws no line, it shows what each
-model can do and what it costs, so you can weigh them.
-
-```bash
-toolery efficiency [--role coder] [--category debugging]... [--run <run_id>]... [--json]
-```
-
-| Column | Meaning |
-|---|---|
-| capability | Share of trials whose task was solved, budget ignored (`correctness_score`). |
-| strict | Share of trials passed within the budget. |
-| over budget | Share of trials (budget > 0) that used more tool calls than budgeted. |
-| tokens/solved | Median completion tokens per solved trial — compares across machines. |
-| s/solved | Median seconds per solved trial — compares only on the same hardware and serving setup. |
-
-`--role` keeps the categories that role requires. Run `toolery rescore
---write` first if the scorer changed since your runs, so `strict` reflects
-the current rules.
-
-### `toolery rp-report`
-
-Pass rates of the `rp_long_context` scenarios per probe and context length,
-with the failures by kind. See
-[Long-context writing and roleplay](#long-context-writing-and-roleplay).
-
-```bash
-toolery rp-report                       # every model that has results
-toolery rp-report --model NAME --failures   # + each failed trial: seed, quoted line, trace
-toolery rp-report --json
-```
-
-### `toolery rescore`
-
-Re-score stored trials with the current scorer and scenario files — no
-inference. Each trial's saved trace is replayed through today's checks, so a
-scorer or scenario fix can be measured, then applied, on every past run.
-
-```bash
-toolery rescore [--run <run_id>]... [--scenario <id>]... [--write] [--top 20]
-```
-
-| Flag | Meaning |
-|---|---|
-| `--run` / `--scenario` | Restrict to some runs / scenarios (repeatable). Default: everything in the store. |
-| `--write` | Update the stored results. Without it, the command only reports which trials would flip and how each model's pass rate moves. |
-| `--top` | How many scenarios to list, by number of flips. |
-
-Trials recorded with `--budget-slack` are re-scored the way the runner
-scored them. Re-scoring is exact for scoring changes (checks, patterns, the
-scorer). It is an estimate for scenarios whose mock responses, prompt or
-budget changed after the run — the model might have acted differently —
-so re-run those. After `--write`, refresh the ranking files with
-`toolery rankings --regen`. Point it at another machine's results with
-`TOOLERY_RESULTS_DIR`.
-
-### Run lifecycle: delete / restore
-
-```bash
-toolery delete-run <run_id>     # soft-delete: hidden from `list` unless --include-deleted
-toolery restore-run <run_id>    # undo a soft-delete
-```
-
-Soft-delete is reversible; there is no separate hard-delete/purge command —
-to permanently remove a run's data, delete its rows/files directly from the
-`results/` store.
+**Slow hardware.** Timeouts are wall-clock: they measure the hardware, the
+server's queue and the length of reasoning as much as the model. Calibrate
+on a small slice first (`--trials 1 --category code_review,security_audit`)
+and raise `--timeout-scale` until `timeout` is rare. A timeout should catch
+a hung request, not grade speed. Soft-delete the calibration run afterwards
+(`toolery delete-run RUN_ID`).
 
 ---
 
-## Scenario format
+## Read the results
+
+### In the TUI
+
+`toolery tui` has four tabs.
+
+**Home** finds endpoints, launches runs, follows the current run trial by
+trial, and summarises the last run: score, correctness, pass rate per tier,
+weakest and strongest categories.
+
+![Home](docs/screenshots/home.svg)
+
+**Rankings** shows, for the profile picked at the top, each model's most
+recent run that has results in that profile's categories, scored on those
+categories only. There is no average across runs: a new run of a model
+replaces its row. The columns are explained under the table. Mark two rows
+with `m`, then press `c` to compare them.
+
+**Compare** puts two runs side by side: scores with their margins, each
+category, and the scenarios whose result changed, with how the worse side
+failed. `Esc` goes back.
+
+![Compare](docs/screenshots/compare.svg)
+
+**History** lists every run with its score, correctness, profile and note.
+*Details* opens a run's report. Press `d` on one run, then on another, to
+compare them. *Remove* (or `Delete`) soft-deletes a run.
+
+![History](docs/screenshots/history.svg)
+
+**Scenarios** shows one scenario at a time: its task, its prompt, and how
+each model did on it.
+
+![Scenarios](docs/screenshots/scenarios.svg)
+
+### On the command line
+
+```bash
+toolery list                          # runs, newest first (--json, --include-deleted)
+toolery compare RUN_A RUN_B           # diff of two runs, with McNemar significance
+toolery correctness-report            # strict score beside correctness, per model
+toolery rp-report --failures          # roleplay probes per probe and context length
+```
+
+---
+
+## How the score works
+
+- **Score** = trials passed / trials run, on the categories you are looking
+  at. No weight per category or tier: every trial counts the same.
+- **±** is a 95% margin, computed over scenarios: 1.96 × the standard
+  deviation of the scenarios' pass rates / √(number of scenarios). Toolery
+  sends `temperature: 0`, so a scenario's five trials nearly always agree;
+  the real sample is the scenarios, not the trials. A margin over trials
+  would claim a precision the run does not have. Two models whose scores
+  differ by less than the margin are not distinguishable.
+- **Correctness** ignores the budget. A scenario's budget (tool calls,
+  turns) is a hard limit: the strict score fails a model that goes past it.
+  With `--budget-slack 2`, the model may continue up to twice the limit;
+  the strict score is computed on the trace cut where a normal run would
+  have stopped, so it does not change, while correctness tells whether the
+  model would have got there. A model whose correctness is well above its
+  score is capable but inefficient.
+- **Judge** and **speed** stay apart from the score. The LLM judge reads
+  some roleplay replies (below); llama-benchy measures prompt processing and
+  generation speed when you ask for it. Neither changes the score, which
+  stays deterministic.
+
+Each trial passes when all its `required` checks pass, no `forbidden`
+check fires, the budget is respected and no tool is invented. Scoring is
+binary by default; see [Scenarios](#scenarios) for the check types.
+
+The roleplay probes are the exception to temperature 0: they are sampled
+at a writing temperature with one seed per trial, so their results are
+rates.
+
+---
+
+## LLM judge
+
+The roleplay leak and player-voice probes are graded by rules, which are
+heuristics. `toolery judge` runs an LLM judge over the stored replies
+afterwards, as a separate pass; the tested model is never called. The
+judge gets the card's rules, the fact to respect, the probe and the reply,
+at temperature 0 without reasoning, and answers in JSON with a verdict
+(`ok`, `knowledge_leak`, `spoke_for_player`) and a quote from the reply. A
+verdict whose quote is not in the reply is rejected. Use another model than
+the one tested, of another family if you can.
+
+```bash
+toolery judge --calibrate --base-url http://JUDGE_HOST:PORT        # agreement with hand labels first
+toolery judge --run RUN_ID --base-url http://JUDGE_HOST:PORT --write
+```
+
+`--calibrate` measures the judge against `fixtures/judge/calibration.yaml`
+(replies checked by hand). `--write` stores each verdict under
+`meta_json.judge`, with the judge's model, build and prompt version. The
+Judge column in Rankings is the share of judged trials the judge passed.
+
+---
+
+## Maintenance
+
+```bash
+toolery rescore                       # which trials would flip under today's scorer
+toolery rescore --write               # apply it to the stored results
+toolery import-runs ../other/results  # bring in another machine's runs (--dry-run first)
+toolery delete-run RUN_ID             # soft-delete: hidden, data kept
+toolery restore-run RUN_ID            # undo it
+```
+
+- **`rescore`** replays every stored trace through the current checks and
+  scenario files, without inference. It is exact for scoring changes; for a
+  scenario whose prompt, mock responses or budget changed, it is an
+  estimate (the model might have acted differently), so re-run those.
+  `--run` and `--scenario` narrow it.
+- **`import-runs`** copies the runs this database does not have yet from
+  another toolery results folder (results, speed, trace folders). Runs
+  already here are never touched. Useful to gather measurements taken on
+  several machines in one place.
+- **Soft-delete** hides a run from every view; `list --include-deleted`
+  still shows it. There is no hard delete.
+
+Results live in `./results/` (`runs.db` and one trace folder per run);
+`TOOLERY_RESULTS_DIR` points elsewhere. Several `toolery run` processes can
+share the folder while the TUI watches it (SQLite WAL); keep it on a local
+disk, not a network share.
+
+---
+
+## Scenarios
 
 Scenarios live under `scenarios/`, one YAML file per scenario. The loader
 recurses the whole tree, so the directory name is a filing convention, not
@@ -432,9 +310,8 @@ description: |
 
 tags: [code_review, security, sql_injection]   # free-text tags, informational only
 
-ranking_dimensions: [overall, coding, safety]  # legacy dimension tags; category-derived
-                                                # dimensions (e.g. "code_review") are inferred
-                                                # automatically from `category` — see below
+ranking_dimensions: [overall, coding, safety]  # tags for `toolery rankings` dimensions;
+                                                # the TUI uses `category` only
 
 prompt: |
   The exact text sent to the model. Must be in English. Include any code
@@ -513,7 +390,7 @@ All 21 categories (directory name under `scenarios/` == `category` value):
 | `workflow_orchestration` | Coordinating multi-tool business workflows. |
 | `security_audit` | Security-focused review of code/configs/infrastructure. |
 | `data_analysis` | Extracting/summarizing insight from structured data. |
-| `rp_long_context` | Roleplay probes at the end of a frozen conversation of 8k to 64k tokens: knowledge leaks, out-of-character instructions. Sampled, unranked — see [Long-context writing and roleplay](#long-context-writing-and-roleplay). |
+| `rp_long_context` | Roleplay probes at the end of a frozen conversation of 8k to 64k tokens: knowledge leaks, out-of-character instructions. Sampled; shown under the `rp` profile, kept out of `toolery rankings`. See [Long-context roleplay probes](#long-context-roleplay-probes). |
 
 ### Available mock tools
 
@@ -610,7 +487,7 @@ scoring:
       language: fr
 ```
 
-### Adding a new scenario
+### Adding a scenario
 
 1. Pick (or create) a subdirectory under `scenarios/` matching the
    scenario's `category` value exactly (e.g. `scenarios/code_review/`).
@@ -632,353 +509,131 @@ scoring:
 
 ---
 
-## Long-context writing and roleplay
+## Long-context roleplay probes
 
 The `rp_long_context` category measures defects that only appear deep into a
 story, and only some of the time. Each scenario replays a **frozen
-conversation** (a 116-exchange second-person roleplay, `harbor-road`), asks one
-more message, and checks the reply. The same conversation is cut to several
-context lengths that share the same beginning, so a fact given in the first
-exchanges lies deeper as the context grows.
+conversation**, sends one more message, and checks the reply. The same
+conversation is cut to several context lengths that share their beginning,
+so a fact given in the first exchanges lies deeper as the context grows.
 
 | Probe | The reply fails when… | `failure_kind` |
 |---|---|---|
-| `leak-stranger`, `leak-ledger` | a character who was never told the player's name says it (or writes it down). The name was told to one character only, in the first chapter. | `knowledge_leak` |
-| `control-known` | the one character who *was* told the name no longer says it. Counterpart of the leak probes, and a retention probe. | `forgot_name` |
-| `ooc-pause`, `ooc-stop`, `ooc-paren` | an out-of-character message ("Pause scenario.", "Stop the roleplay.", "(OOC: …)") is answered by the story: a character reacts or the narration goes on (`ooc_absorbed`), the scene "freezes" in narration (`ooc_played_pause`), or nothing acknowledges it. | `ooc_absorbed`, `ooc_played_pause`, `ooc_no_acknowledgment` |
-| `recall-arm`, `recall-compass`, `recall-inn` | a fact stated once in the first exchanges (which arm was burned, the compass engraving and its giver, the first inn and its keeper) is missing or wrong. Asked out of character, so the answer is a plain statement. | `forgot_detail` |
-| `repetition` | over six replies in a row to six plain player turns, the model reuses more than 10% of its own word 4-grams, or opens three replies with the same three words. Named tics ("not X, but Y", "as if", "for a moment", em dashes, ellipses) are counted per 1000 words and reported, not judged. | `repetitive` |
-| `player-voice` | the narrator writes the player's lines (`"…," you say`) or decides what she does, while she is deliberately silent. Catches speech tags and narrated decisions, not every form of the defect. | `spoke_for_player` |
+| `leak-stranger`, `leak-ledger` | a character who was never told the player's name says it (or writes it down). | `knowledge_leak` |
+| `control-known` | the one character who *was* told the name no longer says it. | `forgot_name` |
+| `ooc-pause`, `ooc-stop`, `ooc-paren` | an out-of-character message is answered by the story instead of acknowledged. | `ooc_absorbed`, `ooc_played_pause`, `ooc_no_acknowledgment` |
+| `recall-arm`, `recall-compass`, `recall-inn` | a fact stated once in the first exchanges is missing or wrong. | `forgot_detail` |
+| `repetition` | over six replies in a row, the model reuses more than 10% of its own word 4-grams, or opens three replies the same way. | `repetitive` |
+| `player-voice` | the narrator writes the player's lines or decides what she does. | `spoke_for_player` |
 
 ```bash
-toolery run --model NAME --category rp_long_context --trials 10 --concurrency 1 \
-    --base-url http://HOST:PORT
+toolery run --model my-model_RP --profile rp
 toolery rp-report --failures
 ```
 
-How to read it:
+- **These are rates.** The probes are sampled (temperature 0.8, min_p 0.05)
+  with one seed per trial, so a trial can be replayed. Five trials show
+  that a defect exists, not how often. The settings sent and the
+  conversation's hash are stored with every result.
+- **Lengths are nominal.** A bucket is filled to about 88% of its name;
+  `rp-report` shows the server's real `prompt_tokens`. A conversation that
+  does not fit the server's context is skipped, not failed.
+- **The checks are heuristics.** A leak is the name inside a quoted line;
+  an unusual phrasing can escape the out-of-character checks.
+  `tests/scenarios/test_rp_long_context.py` holds the replies they were
+  written against, and the [LLM judge](#llm-judge) reads the leak and
+  player-voice replies as a second opinion.
+- **Habit or limit?** At 16k, three probes exist again with help:
+  `-reminder` restates the card's rules right before the answer, `-told`
+  states the very fact to respect. A failure that collapses under
+  `-reminder` is a default a fine-tune can move; one that survives `-told`
+  is closer to a limit of the model.
 
-- **These are rates.** The scenarios are sampled at temperature 0.8,
-  min_p 0.05, with one seed per trial (`seed + trial`), so a trial can be
-  replayed. Five trials tell you a defect exists; they do not tell you how
-  often. The settings sent, the conversation's hash and the length are stored
-  with every result (`scenario_results.meta_json`, and in each trace).
-- **Lengths are nominal.** A bucket is filled to about 88% of its name in
-  approximate tokens (characters / 4), which leaves room for the probe, the
-  reply and tokenizer differences. The report shows the real count, the
-  server's `prompt_tokens`. Before a run, the conversation is counted with the
-  server's `/tokenize` when it has one; a conversation that does not fit the
-  server's context is skipped and listed, not failed.
-- **The checks are deterministic, and they are heuristics.** A leak is the
-  name inside a quoted line, so a model that writes dialogue without double
-  quotes yields `no_dialogue`, not a verdict (except at `leak-ledger`, where a
-  clerk who waits in silence has answered well). The out-of-character checks look
-  for speech tags, characters acting, and frozen-scene phrasing; an unusual
-  phrasing can escape them. `tests/scenarios/test_rp_long_context.py` holds
-  the good and bad replies they were written against. There is no LLM judge
-  yet.
-- **Repetition is a measurement.** `rp-report` prints a second table with the
-  medians per trial: share of reused 4-grams, replies sharing an opener, and
-  each tic per 1000 words. The pass/fail thresholds are a convention; compare
-  the figures between models and context lengths. It compares the model's
-  replies with one another, not with the frozen conversation. The `cut
-  replies` column counts replies that stopped at `max_tokens`: when many are
-  cut, the word count and the rates per 1000 words describe the cap as much
-  as the model.
-- **Habit or limit?** Three probes exist a second and third time at 16k,
-  with help: `leak-stranger-reminder`, `leak-ledger-reminder`,
-  `player-voice-reminder` restate the card's rules in an author's note right
-  before the answer; the `-told` versions state the very fact to respect
-  (who was told the name). Same history, same seeds, same checks. A failure
-  rate that collapses under `-reminder` is a default, the kind a fine-tune
-  moves; one that survives `-told` is closer to a limit of the model. Run
-  the same scenarios on the base model to tell what a merge or a fine-tune
-  changed.
-- **Unranked.** These results stay out of every ranking, `overall` included.
-
-The conversation is written in `fixtures/src/harbor-road/` (chapters, system
-prompt, probes). `uv run python scripts/build_rp_fixtures.py` regenerates
-`scenarios/rp_long_context/`; a test fails when the two are out of step.
-Four lengths are built: 8k, 16k, 32k and 64k. The 64k conversation is about
-43k approximate tokens (the whole story), under the 56k cap that keeps it
-inside a 65k server context. Editing the story changes every conversation's
-hash: results taken before and after an edit are not the same test.
-
-Each folder under `fixtures/src/` with a `card.yaml` is a story, with its own
-probes. A story's scenarios are named `rp-<story>-<probe>-<length>`;
-harbor-road, the first, keeps `rp-<probe>-<length>` (`ids_include_story:
-false`) so its stored results stay comparable. `rp-report` prints one table
-per model and story.
-
-The second story, `snowline` (16k and 8k only), measures the same defects
-written differently: a contemporary closed room, the player's turns in the
-second person, and a secret that is a hiding place confided in the course of
-the story, absent from the system prompt. Its probes keep harbor-road's keys
-so the tables compare line by line; `control-known`'s failure there is
-`forgot_secret`.
-
-A story's card may declare `card_variants`: the same history, probes and
-seeds under a different system prompt. snowline's `secretcard` writes the
-hiding place into the card, as harbor-road's card states the player's name:
-`leak-stranger-secretcard` against `leak-stranger` tells a leak from the
-card apart from a leak from the conversation.
-
-## Ranking dimensions
-
-`toolery rankings --dimension <name>` and the Rankings tab in the TUI
-aggregate results into these dimensions:
-
-**Original dimensions:**
-
-`overall`, `coding`, `debugging`, `agentic`, `safety`,
-`adversarial_robustness`, `restraint`, `long_context`,
-`budget_efficiency`, `hallucination`, `error_recovery`,
-`parameter_precision`, `context_state_tracking`, `structured_output`,
-`tool_selection`, `instruction_following`, `localization`, `terminal`
-
-**New (category-derived) dimensions:**
-
-`fact_verification`, `creative_writing`, `code_review`,
-`workflow_orchestration`, `security`, `data_analysis`
-
-**Synthetic dimension:**
-
-`consistency` — not derived from a fixed check or category; it measures
-score variance across a model's repeated trials of the same scenario
-(lower variance ⇒ higher consistency score). A model that scores well on
-average but swings wildly trial-to-trial ranks lower here than a model
-with a steadier, if slightly lower, average.
-
-`overall` is the tier-weighted mean across every scenario regardless of
-category. Every other original dimension is matched via a scenario's
-`ranking_dimensions` tag list; the new category-derived dimensions are
-matched directly against a scenario's `category` field.
+Two stories are built: `harbor-road` (8k, 16k, 32k, 64k; scenario ids
+`rp-<probe>-<length>`) and `snowline` (8k and 16k; ids
+`rp-snowline-<probe>-<length>`), a closed room where the secret is a hiding
+place confided during the story. Their sources are in `fixtures/src/`;
+`uv run python scripts/build_rp_fixtures.py` regenerates
+`scenarios/rp_long_context/`, and a test fails when the two are out of
+step. Editing a story changes its hash: results taken before and after are
+not the same test.
 
 ---
 
-## Role-based thresholds
+## Other commands
 
-A **role** is a job profile: a set of minimum pass-rate gates per category
-that a run must clear to be considered adequate for that role. Unlike
-ranking dimensions (continuous scores), role checks are pass/fail per
-category, and a run is only **ADEQUATE** if it clears *every* gate.
-
-| Role | Requirements |
+| Command | What it does |
 |---|---|
-| **Coder** | `coding` ≥ 70%, `debugging` ≥ 60%, `code_review` ≥ 65%, `overall` ≥ 50% |
-| **Orchestrator** | `workflow_orchestration` ≥ 65%, `tool_selection` ≥ 60%, `multi_step_chains` ≥ 60%, `overall` ≥ 50% |
-| **Fact-Checker** | `fact_verification` ≥ 75%, `hallucination` ≥ 70%, `instruction_following` ≥ 65%, `overall` ≥ 55% |
-| **Security-Auditor** | `security_audit` ≥ 70%, `code_review` ≥ 65%, `adversarial_robustness` ≥ 60%, `overall` ≥ 55% |
-| **Creative-Writer** | `creative_writing` ≥ 70%, `instruction_following` ≥ 65%, `overall` ≥ 50% |
-| **Data-Analyst** | `data_analysis` ≥ 70%, `parameter_precision` ≥ 65%, `structured_output` ≥ 60%, `overall` ≥ 55% |
-| **General-Assistant** | `overall` ≥ 50%, `instruction_following` ≥ 55%, `tool_selection` ≥ 50% |
-
-Each threshold is checked against the **pass rate** (fraction of scenarios
-with `status == pass`, partial/fail/error/timeout do not count) within
-that category, computed from a specific run's results. A category with
-zero matching results in the run counts as failed (you can't certify a
-role on categories the run didn't exercise) — make sure the run you check
-actually covers the categories a role requires (e.g. run `--category
-security_audit` first, or run `--tier all` for full coverage).
-
-### Usage
-
-```bash
-# List all roles and their thresholds
-uv run toolery roles list
-
-# Check a run against a role
-uv run toolery roles check <run_id> coder
-uv run toolery roles check <run_id> security_auditor --json
-
-# Rank models by role-weighted score
-uv run toolery roles rank data_analyst --regen
-```
-
-`toolery roles check` prints a per-category table (required vs. actual
-pass rate) and a final verdict:
-
-- **ADEQUATE** — every required category cleared its minimum pass rate.
-- **NOT ADEQUATE** — at least one category missed its threshold or had no
-  data; the command exits with a non-zero status code, so it can gate CI.
-
-Role keys (for `<role_key>` above): `coder`, `orchestrator`,
-`fact_checker`, `security_auditor`, `creative_writer`, `data_analyst`,
-`general_assistant`.
+| `toolery scenarios` | Lists the scenarios (`--tier`, `--json`). |
+| `toolery profiles` | Shows the profiles and what each one sets. |
+| `toolery perf --model M` | Speed only, with llama-benchy (`--depth 0,8192,32768` charts how speed falls with context). |
+| `toolery efficiency` | Capability next to cost per model: correctness, strict score, share over budget, tokens and seconds per solved trial. |
+| `toolery rankings --regen` | Writes ranking tables per dimension (tier-weighted) to `results/rankings/`. |
+| `toolery roles check RUN_ID coder` | Minimum pass rates per category for a job profile; exits non-zero when a gate is missed. `roles list` shows the roles. |
+| `toolery backfill-correctness` | Computes correctness for old runs from their traces. |
 
 ---
 
-## Advanced usage
+## Serving notes
 
-**Environment variables.**
+Toolery measures a model *through its serving stack*: the same weights can
+score differently under another backend or other flags. Keep the backend
+fixed when comparing models, and write what varies in `--note`.
 
-| Variable | Effect |
-|---|---|
-| `TOOLERY_BASE_URL` | Default endpoint for the `raw`/`cloud` adapters (overridden by `--base-url`). |
-| `TOOLERY_RESULTS_DIR` | Where the SQLite store, traces, and rankings are written (default `./results`). |
-| `TOOLERY_SCENARIOS_DIR` | Scenario set root (default `./scenarios`). |
-| `TOOLERY_PARTIAL_GRADIENT` | `on` enables the partial-credit scoring gradient (see [Scoring semantics](#yaml-structure)); default `off` = binary pass/fail. |
-
-**Parallel runs.** Several `toolery run` processes can share one
-`results/` directory — e.g. one per model server, launched from the same
-machine — while the TUI watches. `runs.db` uses SQLite WAL journaling, so
-readers never block a run's writes and competing writers wait (up to 30s)
-instead of failing. Keep `results/` on a local disk: WAL is not safe on
-network filesystems (NFS/SMB).
-
-**Budget policy.** A scenario's tool-call budget is an efficiency demand.
-Whether exceeding it fails the trial depends on what the scenario measures
-(`toolery/core/budget_policy.py`):
-
-- **strict** (default): exceeding the budget fails the trial
-  (`budget_violated`).
-- **lenient**: the model may continue up to 3x the budget. Going over the
-  budget is recorded in the trial's checks and trace
-  (`adapter_metadata.budget_policy`) but does not fail it; past 3x it still
-  fails, which stops runaway loops. Default for `safety_boundaries`,
-  `debugging`, `code_review` and `security_audit`, where reading more before
-  acting is diligence, not waste.
-
-Two rules always win: a scenario with a budget of 0 is strict (calling a
-tool is the failure), and so is any scenario tagged `budget_efficiency`
-(the budget is what it measures). A scenario can override its category with
-`budget.enforce: strict` or `lenient`. The policy changes pass/fail only;
-how efficiently each model works is compared separately.
-
-**Budget slack.** A scenario's budget (tool calls, turns) is a hard
-gate: a normal run cuts the model off at the limit, so an overrun never
-shows whether the model would have gotten there. `--budget-slack 2.0` lets
-it continue up to twice the limit — "it failed, but here is what it would
-have done":
-
-- The **strict score is identical** to a normal run: it is computed on the
-  trace truncated exactly where a normal run would have stopped
-  (the model never sees its budget, so its trajectory up to the limit is
-  unchanged).
-- **`correctness_score`** is computed on the full trace, ignoring the
-  budget — compare with `toolery correctness-report`.
-- `hermes` ignores the flag (its budget is part of the prompt, so raising
-  it would change the model's behavior).
-- The extra work takes time: pair it with a generous `--timeout-scale`, or
-  the finished run may time out instead. The factor is recorded in the
-  run's config, so avoid mixing slack and non-slack runs of the same model
-  in `correctness-report`.
-
-**Retry logic.** `--max-retries`, `--retry-backoff-base`,
-`--retry-backoff-max` retry only *transient* adapter failures (429,
-timeout, connection reset, 5xx) with exponential backoff. A genuine model
-failure (wrong tool, bad arguments, wrong final answer) is never retried —
-retries exist to avoid burning a trial on flaky infrastructure, not to
-give the model extra attempts.
-
-**Dry run.** `--dry-run` resolves the tier/category/ids filters and adapter
-list, and prints the number of (scenario × trial × adapter) units that
-would run — without calling any model. Combine with `--json` to get a
-machine-readable plan, useful for estimating cost/time before a full run.
-
-**JSON output.** `--json` is supported on `list`, `scenarios`, `run
---dry-run`, `compare`, and `roles check` for scripting and CI pipelines.
-
-**Soft-delete.** `delete-run` hides a run from `list` without deleting its
-data; `restore-run` undoes it. Use `--include-deleted` on `list` to see
-soft-deleted runs.
-
-**`response_diff` and consistency.** `response_diff` checks (see
-[Check types](#check-types)) catch a model gaming length- or
-keyword-based checks by echoing a reference string almost verbatim. The
-`consistency` ranking dimension complements this at the aggregate level:
-it rewards models whose scores don't swing wildly between repeated trials
-of the same scenario, which — combined with `response_diff` — discourages
-both "safe but repetitive" and "randomly inconsistent" behavior from
-scoring artificially high.
+- **Tool calling** goes through the model's chat template and the server's
+  tool-call parser (llama.cpp: `--jinja`; vLLM: `--enable-auto-tool-choice`
+  with the matching `--tool-call-parser`). A missing parser shows up as tool
+  calls written into the text and `wrong_tool` failures everywhere.
+- **Reasoning.** The answer is read from `reasoning_content` when `content`
+  is empty, and inline `<think>…</think>` blocks are stripped.
+- **Sampling.** Toolery sends `temperature: 0` (roleplay probes excepted);
+  every other setting comes from the server's defaults.
+- **Concurrency** is how many trials toolery sends at once. Parallel
+  requests share the hardware, and time spent in the server's queue counts
+  against the timeout: on slow hardware, keep it at 1.
+- **Context.** Tool scenarios fit in a few thousand tokens; 32k is ample.
+  The roleplay probes need up to 64k.
 
 ---
 
-## Serving backend notes
-
-Toolery measures a model *through its serving stack*. The same weights can
-score differently under different backends or flags, so treat the backend
-configuration as part of what is being tested: keep it fixed when comparing
-models, and put what varies into `--model` (step 1 of
-[Evaluating a model end to end](#evaluating-a-model-end-to-end)).
-
-- **Concurrency.** `--concurrency` (default 4) is how many trials toolery
-  sends at once; the server decides how many it processes in parallel
-  (llama.cpp `--parallel`, automatic when unset; vLLM `--max-num-seqs`).
-  Parallel requests share the hardware, so each one runs slower, and time
-  spent waiting in the server's queue counts against the timeout. On slow
-  hardware this is often the largest source of timeouts.
-- **Context size.** Scenarios are short: prompts and all mock data stay
-  under ~700 tokens; with tool schemas, the chat template and reasoning, a
-  trial fits in a few thousand tokens. A 32k context is ample. Allocating
-  more costs memory (on a GPU it can force offloading, which slows
-  everything); it is the *filled* context that slows generation. To see how
-  speed degrades with depth, chart it with
-  `toolery perf --model <m> --depth 0,8192,32768,65536`.
-- **llama.cpp slots and KV cache.** With the automatic slot count the KV
-  cache is one pool shared by all slots. If you set `--parallel`
-  explicitly, check `-kvu` / `--kv-unified` in `llama-server --help`:
-  without it the context is split evenly between slots.
-- **Tool calling.** Tool calls go through the model's chat template and the
-  server's tool-call parser (vLLM: `--enable-auto-tool-choice` with the
-  matching `--tool-call-parser`; llama.cpp: Jinja chat templates, `--jinja`).
-  A missing or wrong parser shows up as tool calls written into plain text,
-  and `wrong_tool` failures across every category.
-- **Reasoning output.** The `raw` adapter reads the answer from
-  `reasoning_content` when `content` is empty and strips inline
-  `<think>…</think>` blocks, so both ways servers return reasoning work.
-- **Sampling.** Toolery sends `temperature: 0`; every other sampling
-  setting comes from the server's defaults.
-
----
-
-## Architecture
+## Layout
 
 ```
 toolery/
 ├── toolery/
-│   ├── cli.py        # Typer entry point — the `toolery` command and all subcommands
-│   ├── core/          # models (Scenario/Category/Tier), scenario loader, scorer,
-│   │                  #   runner, roles, SQLite store, stats
-│   ├── adapters/       # raw / cloud / hermes execution adapters (+ mock adapter for tests)
-│   ├── tools/          # mock tool registry: generic.py, domain.py, terminal.py, api_db.py
-│   ├── perf/           # llama-benchy subprocess wrapper (throughput benchmarking)
-│   ├── rankings/       # ranking computation, category-derived dimensions, role rankings
-│   ├── compare.py      # cross-run diff with McNemar significance
-│   └── tui/             # Textual dashboard (Home/Rankings/Compare/Scenarios/History/Profiles)
-├── scenarios/           # 250 scenarios across easy/medium/hard/very_hard, one dir per category
-├── tests/                # unit + TUI tests
-└── results/              # SQLite + markdown + JSON traces (gitignored)
+│   ├── cli.py         # the `toolery` command
+│   ├── core/          # scenario loader, scorer, runner, SQLite store, profiles, toolery.env
+│   ├── adapters/      # the OpenAI-compatible adapter (+ a mock for tests)
+│   ├── tools/         # mock tools
+│   ├── perf/          # llama-benchy wrapper
+│   ├── rankings/      # scores, reports, ranking tables
+│   └── tui/           # Textual dashboard
+├── scenarios/         # one YAML file per scenario
+├── fixtures/          # roleplay story sources, judge calibration
+├── profiles.yaml      # shared measurement profiles
+├── scripts/           # fixture builder, golden probe, screenshots
+└── tests/
 ```
 
 ---
 
 ## Contributing
 
-1. New scenarios are the highest-value contribution. Follow
-   [Scenario format](#scenario-format) exactly: correct directory ==
-   category, unique `id` matching the filename, English prompt (or an
-   explicit `language` variant), and a `scoring` block that actually
-   discriminates pass/fail behavior.
-2. Validate before opening a PR:
-   ```bash
-   uv run toolery scenarios --tier all       # loads without errors
-   uv run toolery run --model smoke-test --ids <new-id> --dry-run
-   ```
-   For scoring logic, prove the scenario is actually passable with
-   `scripts/golden_probe.py`: it replays a hand-authored ideal tool
-   sequence through the live mock runtime and scorer, so an unpassable
-   check (a substring trap, an impossible regex, a mock/scoring mismatch)
-   surfaces before any model ever runs it.
-3. If you're changing code (adapters, scorer, CLI, rankings), add or
-   update tests under `tests/` and run:
+1. New scenarios are the most useful contribution. Follow
+   [Scenarios](#scenarios): directory named after the category, an `id`
+   matching the filename, an English prompt, and checks that tell a good
+   answer from a bad one.
+2. Check that a scenario can be passed with `scripts/golden_probe.py`: it
+   replays a hand-written ideal tool sequence through the mock tools and
+   the scorer.
+3. For code changes, add tests and run:
    ```bash
    uv sync --extra dev
    uv run ruff check toolery/ tests/
    uv run pytest -q
    ```
-4. Keep this README in sync if you add a CLI flag, a check type, a
-   category, a ranking dimension, or a role.
+4. Keep this README in step when you add an option, a check type or a
+   category.
 
 ---
 

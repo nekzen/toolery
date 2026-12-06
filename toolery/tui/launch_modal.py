@@ -15,20 +15,14 @@ from textual.widgets import (
     Static,
 )
 
-from toolery.core.adapter_probe import AdapterStatus
 from toolery.core.endpoint_scanner import EndpointInfo
 from toolery.core.models import Category
 from toolery.core.runner_subprocess import RunArgs
 
-_ADAPTER_LABELS = {
-    "raw":         "raw                - local OpenAI-compatible port",
-    "cloud":       "cloud              - remote OpenAI-compatible API (needs key)",
-    "hermes":      "hermes             - CLI subprocess",
-}
-
 
 class LaunchModal(ModalScreen[RunArgs | None]):
-    """Form modal: pre-filled flags + harness picker. dismiss() returns RunArgs or None."""
+    """Form modal: a profile (or custom categories), mode, trials, note.
+    dismiss() returns RunArgs or None."""
 
     DEFAULT_CSS = """
     LaunchModal {
@@ -87,11 +81,9 @@ class LaunchModal(ModalScreen[RunArgs | None]):
 
     BINDINGS = [Binding("escape", "cancel", "Cancel", show=False)]
 
-    def __init__(self, endpoint: EndpointInfo, adapters: dict[str, AdapterStatus],
-                 interrupted_run: dict | None = None) -> None:
+    def __init__(self, endpoint: EndpointInfo, interrupted_run: dict | None = None) -> None:
         super().__init__()
         self._endpoint = endpoint
-        self._adapters = adapters
         self._interrupted_run = interrupted_run
         # Last-known selection per multi-select list, keyed by widget id. Lets
         # the SelectedChanged handler tell "user added a specific" apart from
@@ -99,12 +91,29 @@ class LaunchModal(ModalScreen[RunArgs | None]):
         self._prev_selection: dict[str, list[str]] = {
             "category": ["all"], "tier": ["all"],
         }
+        from toolery.core.profiles import load_profiles
+        try:
+            self._profiles = load_profiles()
+        except ValueError:
+            self._profiles = {}
 
     def compose(self) -> ComposeResult:
         with VerticalScroll():
             yield Static("[b]Launch benchmark[/b]")
             yield Static(f"Model:      {self._endpoint.model_id}")
             yield Static(f"Endpoint:   {self._endpoint.base_url}")
+
+            yield Label("Profile (custom = pick categories and tiers below):")
+            with RadioSet(id="profile"):
+                first = True
+                for name, prof in self._profiles.items():
+                    btn = RadioButton(f"{name}  [dim]{prof.get('description', '')}[/dim]", id=f"profile-{name}")
+                    btn.value = first
+                    first = False
+                    yield btn
+                custom = RadioButton("custom", id="profile-custom")
+                custom.value = first
+                yield custom
 
             with Horizontal(id="category-tier-row"):
                 with Vertical(id="category-col"):
@@ -122,10 +131,10 @@ class LaunchModal(ModalScreen[RunArgs | None]):
 
             yield Label("Mode:")
             with RadioSet(id="mode"):
-                yield RadioButton("Eval only", id="mode-eval")
-                btn_eval_perf = RadioButton("Eval + perf (llama-benchy)", id="mode-eval-perf")
-                btn_eval_perf.value = True
-                yield btn_eval_perf
+                btn_eval = RadioButton("Eval only", id="mode-eval")
+                btn_eval.value = True
+                yield btn_eval
+                yield RadioButton("Eval + perf (llama-benchy)", id="mode-eval-perf")
                 yield RadioButton("Perf only (llama-benchy)", id="mode-perf")
 
             with Horizontal(classes="row"):
@@ -134,43 +143,37 @@ class LaunchModal(ModalScreen[RunArgs | None]):
                 yield Label("  Concurrency: ")
                 yield Input(value="4", id="concurrency")
 
-            yield Label("Cluster (DGX Spark topology):")
-            with RadioSet(id="cluster"):
-                for value, label in (
-                    ("single", "1 spark  (single)"),
-                    ("dual",   "2 sparks (dual)"),
-                    ("triple", "3 sparks (triple)"),
-                    ("quad",   "4 sparks (quad)"),
-                    ("octa",   "8 sparks (octa)"),
-                ):
-                    btn = RadioButton(label, id=f"cluster-{value}")
-                    if value == "single":
-                        btn.value = True
-                    yield btn
-
-            yield Label("Harness:")
-            with RadioSet(id="adapter"):
-                # UI exposes 3 options: raw / cloud / hermes.
-                for ui_name, status_key in (
-                    ("raw",    "raw"),
-                    ("cloud",  "cloud"),
-                    ("hermes", "hermes"),
-                ):
-                    status = self._adapters.get(status_key) or self._adapters.get(ui_name)
-                    if status is None:
-                        continue
-                    text = _ADAPTER_LABELS[ui_name]
-                    if not status.available:
-                        text = f"{text}  - disabled ({status.reason})"
-                    btn = RadioButton(text, id=f"adapter-{ui_name}",
-                                      disabled=not status.available)
-                    if ui_name == "raw":
-                        btn.value = True
-                    yield btn
+            yield Label("Note (stored with the run: machine, quant, server build...):")
+            yield Input(value="", placeholder="e.g. Q5_K_M, 2 GPUs, llama.cpp b10902", id="note")
 
             with Horizontal(classes="row"):
                 yield Button("Cancel", id="cancel", variant="default")
                 yield Button("Run", id="run", variant="primary")
+
+    def on_mount(self) -> None:
+        self._apply_profile()
+
+    @on(RadioSet.Changed, "#profile")
+    def _profile_changed(self, event: RadioSet.Changed) -> None:
+        self._apply_profile()
+
+    def _selected_profile(self) -> str:
+        rs = self.query_one("#profile", RadioSet)
+        if rs.pressed_button is None:
+            return "custom"
+        return rs.pressed_button.id.removeprefix("profile-")
+
+    def _apply_profile(self) -> None:
+        """A profile fills trials and concurrency and hides the category and
+        tier lists, which only matter for a custom run."""
+        name = self._selected_profile()
+        self.query_one("#category-tier-row").display = name == "custom"
+        prof = self._profiles.get(name)
+        if prof:
+            if "trials" in prof:
+                self.query_one("#trials", Input).value = str(prof["trials"])
+            if "concurrency" in prof:
+                self.query_one("#concurrency", Input).value = str(prof["concurrency"])
 
     @on(SelectionList.SelectedChanged, "#category")
     @on(SelectionList.SelectedChanged, "#tier")
@@ -224,23 +227,11 @@ class LaunchModal(ModalScreen[RunArgs | None]):
             return "all"
         return ",".join(sel)
 
-    def _selected_adapter(self) -> str:
-        rs = self.query_one("#adapter", RadioSet)
-        if rs.pressed_button is None:
-            return "raw"
-        return rs.pressed_button.id.removeprefix("adapter-")
-
     def _selected_mode(self) -> str:
         rs = self.query_one("#mode", RadioSet)
         if rs.pressed_button is None:
             return "eval"
         return rs.pressed_button.id.removeprefix("mode-")
-
-    def _selected_cluster(self) -> str:
-        rs = self.query_one("#cluster", RadioSet)
-        if rs.pressed_button is None:
-            return "single"
-        return rs.pressed_button.id.removeprefix("cluster-")
 
     def _build_args(self) -> RunArgs | None:
         try:
@@ -253,6 +244,7 @@ class LaunchModal(ModalScreen[RunArgs | None]):
             self.app.notify("trials must be 1-100, concurrency 1-64", severity="error")
             return None
         mode = self._selected_mode()
+        profile = self._selected_profile()
         with_perf = mode in ("eval-perf", "perf")
         perf_only = mode == "perf"
         try:
@@ -260,14 +252,14 @@ class LaunchModal(ModalScreen[RunArgs | None]):
                 model=self._endpoint.model_id,
                 served_model=self._endpoint.served_model_id,
                 base_url=self._endpoint.base_url,
-                adapter=self._selected_adapter(),
-                tier=self._selected_tier(),
-                category=self._selected_category(),
+                tier="all" if profile != "custom" else self._selected_tier(),
+                category="all" if profile != "custom" else self._selected_category(),
+                profile="" if profile == "custom" else profile,
                 trials=trials,
                 concurrency=concurrency,
                 with_perf=with_perf,
                 perf_only=perf_only,
-                cluster=self._selected_cluster(),
+                note=self.query_one("#note", Input).value.strip(),
             )
         except Exception as e:
             self.app.notify(f"Invalid args: {e}", severity="error")

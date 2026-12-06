@@ -287,10 +287,21 @@ class Store:
             ).fetchall()
         return [dict(r) for r in rows]
 
+    def set_meta(self, result_id: int, key: str, value) -> None:
+        """Set one key of a result's meta_json, keeping the others (the
+        judge's verdict goes under "judge")."""
+        with self.conn() as c:
+            row = c.execute("SELECT meta_json FROM scenario_results WHERE result_id=?",
+                            (result_id,)).fetchone()
+            meta = json.loads(row["meta_json"] or "{}") if row else {}
+            meta[key] = value
+            c.execute("UPDATE scenario_results SET meta_json=? WHERE result_id=?",
+                      (json.dumps(meta), result_id))
+
     def fetch_run_token_totals(self, run_id: str) -> tuple[int, int]:
         """(total_completion_tokens, total_gen_ms) across the run's scenario
         results. Feeds the token-weighted effective tokens/s shown when
-        llama-benchy was skipped. NULLs (old rows / hermes) coalesce to 0."""
+        llama-benchy was skipped. NULLs (old rows) coalesce to 0."""
         with self.conn() as c:
             row = c.execute(
                 "SELECT COALESCE(SUM(completion_tokens),0), COALESCE(SUM(gen_ms),0) "
@@ -359,6 +370,13 @@ class Store:
                 "UPDATE runs SET status='aborted', phase='done' WHERE run_id=?",
                 (run_id,),
             )
+
+    def fetch_perf_for_run(self, run_id: str) -> list[dict]:
+        """llama-benchy's figures for a run, one row per depth (empty when the
+        run did not measure speed)."""
+        with self.conn() as c:
+            return [dict(r) for r in c.execute(
+                "SELECT * FROM perf_results WHERE run_id=? ORDER BY depth", (run_id,)).fetchall()]
 
     def fetch_all_runs(self, include_deleted: bool = False) -> list[dict]:
         with self.conn() as c:

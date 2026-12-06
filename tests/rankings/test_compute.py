@@ -173,8 +173,9 @@ def _seed_cluster_run(store, run_id, model, adapter, cluster, scores):
     store.finish_run(run_id, datetime.now(UTC).isoformat(), 1.0)
 
 
-def test_compute_matrix_splits_same_model_adapter_across_clusters(tmp_path):
-    """Same model+adapter on single vs dual → two separate rows (different config)."""
+def test_compute_matrix_ignores_the_machine(tmp_path):
+    """The machine is a note now, not a grouping axis: runs of one model on
+    different machines land in one row."""
     from toolery.rankings.compute import compute_matrix
     store = Store(tmp_path / "runs.db")
     store.init_schema()
@@ -182,14 +183,12 @@ def test_compute_matrix_splits_same_model_adapter_across_clusters(tmp_path):
     _seed_cluster_run(store, "r_dual", "m", "raw", "dual", [0.0, 0.0])
 
     matrix = compute_matrix(store=store, dimensions=["overall"])
-    by_cluster = {r["cluster"]: r for r in matrix}
-    assert set(by_cluster) == {"single", "dual"}
-    assert by_cluster["single"]["scores"]["overall"] == 1.0
-    assert by_cluster["dual"]["scores"]["overall"] == 0.0
+    rows = [r for r in matrix if r["model"] == "m"]
+    assert len(rows) == 1 and rows[0]["runs"] == 2
 
 
 def test_compute_matrix_aggregates_same_config_reruns(tmp_path):
-    """Re-running the SAME (model, adapter, cluster) aggregates into one row."""
+    """Re-running the same (model, adapter) aggregates into one row."""
     from toolery.rankings.compute import compute_matrix
     store = Store(tmp_path / "runs.db")
     store.init_schema()
@@ -197,7 +196,7 @@ def test_compute_matrix_aggregates_same_config_reruns(tmp_path):
     _seed_cluster_run(store, "r2", "m", "raw", "single", [0.0, 0.0])
 
     matrix = compute_matrix(store=store, dimensions=["overall"])
-    rows = [r for r in matrix if r["cluster"] == "single"]
+    rows = [r for r in matrix if r["model"] == "m"]
     assert len(rows) == 1                       # not two separate rows
     row = rows[0]
     assert row["runs"] == 2                      # both runs counted

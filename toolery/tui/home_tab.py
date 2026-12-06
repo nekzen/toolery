@@ -351,97 +351,46 @@ def _detail_block_upcoming(scenario_id: str, adapter: str, trial: int,
 
 
 def _profile_run(results: list[dict]) -> Text:
-    """Deterministic per-run profile: overall, per-tier, per-dimension top/bottom,
-    derived recommended/avoid use-cases."""
-    if not results:
-        return Text("(no scenario results)", style="dim")
-
-    from toolery.rankings.compute import DIMENSION_FOR_CATEGORY
-
-    by_dim: dict[str, list[float]] = defaultdict(list)
-    by_tier: dict[str, list[float]] = defaultdict(list)
-    statuses: dict[str, int] = defaultdict(int)
+    """The finished run in plain numbers: trials passed / trials run, the
+    budget-independent correctness, each tier and each category (no weights),
+    and the effective generation speed."""
+    from toolery.tui.rankings_tab import CATEGORY_LABELS
+    total = len(results)
+    passed = sum(1 for r in results if r.get("status") == "pass")
+    corr = [r["correctness_score"] for r in results if r.get("correctness_score") is not None]
+    by_tier: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+    by_cat: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     for r in results:
-        try:
-            dims = json.loads(r.get("ranking_dims_json") or '["overall"]')
-        except json.JSONDecodeError:
-            dims = ["overall"]
-        # Category-derived dimensions live in the `category` column, not the
-        # tag list — fold them in so e.g. code_review scenarios show up in the
-        # strong/weak profile under their own dimension.
-        derived = DIMENSION_FOR_CATEGORY.get(r.get("category") or "")
-        if derived is not None and derived not in dims:
-            dims.append(derived)
-        score = r.get("score") or 0.0
-        for d in dims:
-            by_dim[d].append(score)
-        by_tier[r.get("tier", "?")].append(score)
-        statuses[r.get("status", "?")] += 1
-
-    dim_means = {d: sum(v) / len(v) for d, v in by_dim.items() if v}
-    overall = dim_means.get("overall", 0.0)
-    ranked = sorted(((d, m) for d, m in dim_means.items() if d != "overall"),
-                    key=lambda x: -x[1])
-    strong = [(d, m) for d, m in ranked[:3] if m >= 0.5]
-    weak = [(d, m) for d, m in ranked[-3:] if m < 0.7]
-
+        ok = r.get("status") == "pass"
+        for d, k in ((by_tier, r.get("tier") or "?"), (by_cat, r.get("category") or "?")):
+            d[k][0] += ok
+            d[k][1] += 1
+    score = passed / total if total else 0.0
     out = Text()
     out.append("Run summary\n", style="bold")
-    overall_style = ("bold green" if overall >= 0.7 else
-                     "bold yellow" if overall >= 0.5 else "bold red")
-    out.append(f"  overall: {overall * 100:.1f}%  ", style=overall_style)
-    total = sum(statuses.values())
-    out.append(
-        f"({statuses.get('pass', 0)}/{total} pass, "
-        f"{statuses.get('partial', 0)} partial, "
-        f"{statuses.get('fail', 0) + statuses.get('error', 0)} fail)\n",
-        style="dim",
-    )
-    if by_tier:
+    style = "bold green" if score >= 0.7 else "bold yellow" if score >= 0.5 else "bold red"
+    out.append(f"  score: {score * 100:.1f}%  ", style=style)
+    out.append(f"({passed}/{total} trials passed)", style="dim")
+    if corr:
+        out.append(f"   correctness: {100 * sum(corr) / len(corr):.1f}%", style="dim")
+    out.append("\n")
+    tiers = [f"{t}={100 * v[0] / v[1]:.0f}%" for t in ("easy", "medium", "hard", "very_hard")
+             if (v := by_tier.get(t)) and v[1]]
+    if tiers:
         out.append("  per tier: ", style="bold")
-        parts = []
-        for tier in ("easy", "medium", "hard", "very_hard"):
-            vs = by_tier.get(tier)
-            if not vs:
-                continue
-            parts.append(f"{tier}={sum(vs) / len(vs) * 100:.0f}%")
-        out.append("  ".join(parts) + "\n", style="dim")
-
-    if strong:
-        out.append("Strong points:\n", style="bold green")
-        for d, m in strong:
-            out.append(f"  • {_DIM_LABEL.get(d, d)} — {m * 100:.0f}%\n",
-                       style="green")
-    if weak:
-        out.append("Weak points:\n", style="bold red")
-        for d, m in weak:
-            out.append(f"  • {_DIM_LABEL.get(d, d)} — {m * 100:.0f}%\n",
-                       style="red")
-
-    recommended = [d for d, m in strong if m >= 0.7]
-    avoid = [d for d, m in weak if m < 0.4]
-    if recommended:
-        out.append("Recommended for: ", style="bold")
-        out.append(
-            ", ".join(_DIM_LABEL.get(d, d) for d in recommended) + "\n",
-            style="green",
-        )
-    if avoid:
-        out.append("Avoid for: ", style="bold")
-        out.append(
-            ", ".join(_DIM_LABEL.get(d, d) for d in avoid) + "\n",
-            style="red",
-        )
-    if not recommended and not avoid:
-        out.append(
-            "Mixed profile — no dimension is decisively strong or weak.\n",
-            style="dim",
-        )
-
+        out.append("  ".join(tiers) + "\n", style="dim")
+    if len(by_cat) > 1:
+        cats = sorted(by_cat.items(), key=lambda kv: kv[1][0] / kv[1][1])
+        out.append("  weakest: ", style="bold")
+        out.append("  ".join(f"{CATEGORY_LABELS.get(c, c)}={100 * v[0] / v[1]:.0f}%" for c, v in cats[:3]) + "\n",
+                   style="red")
+        out.append("  strongest: ", style="bold")
+        out.append("  ".join(f"{CATEGORY_LABELS.get(c, c)}={100 * v[0] / v[1]:.0f}%" for c, v in cats[::-1][:3]) + "\n",
+                   style="green")
     total_completion = sum(int(r.get("completion_tokens") or 0) for r in results)
     total_gen_ms = sum(int(r.get("gen_ms") or 0) for r in results)
     tps = effective_tps(total_completion, total_gen_ms)
-    out.append("\neff gen t/s (tool tests): ", style="bold")
+    out.append("\neff gen t/s: ", style="bold")
     out.append(f"{tps:.1f}\n" if tps is not None else "n/a\n",
                style="green" if tps is not None else "dim")
     return out
@@ -703,7 +652,6 @@ class HomeTab(Container):
         sc.add_column("#", width=4)
         sc.add_column("Scenario", width=30)
         sc.add_column("Tier", width=6)
-        sc.add_column("Adapter", width=10)
         sc.add_column("Trial", width=5)
         sc.add_column("Score", width=6)
         sc.add_column("Status", width=12)
@@ -718,7 +666,7 @@ class HomeTab(Container):
                 "evaluation workspace control"
             )
             self.query_one("#training-control").border_title = (
-                "training control"
+                "run control"
             )
             self.query_one("#main-split-wrapper").border_title = (
                 "Evaluation workspace"
@@ -825,7 +773,7 @@ class HomeTab(Container):
             idx = 0
         await self._on_endpoint_selected(idx)
 
-    # ----------------------------------------------------- training control
+    # ---------------------------------------------------------- run control
 
     def _is_run_active(self) -> bool:
         """A run is 'active' if either:
@@ -1300,7 +1248,6 @@ class HomeTab(Container):
             Text(str(idx), style=style),
             Text(display_name(scenario_id), style=style),
             Text(str(tier), style=style),
-            Text(adapter, style=style),
             Text(str(trial_index), style=style),
             Text(score, style=style),
             Text(display, style=style),

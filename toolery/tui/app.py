@@ -8,14 +8,12 @@ from textual import work
 from textual.app import App, ComposeResult
 from textual.widgets import Footer, Header, TabbedContent, TabPane
 
-from toolery.core import adapter_probe, runner_subprocess
+from toolery.core import runner_subprocess
 from toolery.core.endpoint_scanner import EndpointInfo
 from toolery.core.store import Store
-from toolery.tui.compare_tab import CompareTab
 from toolery.tui.history_tab import HistoryTab
 from toolery.tui.home_tab import HomeTab
 from toolery.tui.launch_modal import LaunchModal
-from toolery.tui.profiles_tab import ProfilesTab
 from toolery.tui.rankings_tab import RankingsTab
 from toolery.tui.scenarios_tab import ScenariosTab
 
@@ -67,7 +65,6 @@ class TooleryApp(App):
         self.run_id = run_id
         self._store = store
         self.run_subprocess: asyncio.subprocess.Process | None = None
-        self._adapters_cache = adapter_probe.available_adapters()
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
@@ -79,21 +76,17 @@ class TooleryApp(App):
                 )
             with TabPane("Rankings", id="rankings"):
                 yield RankingsTab(id="rankings-tab")
-            with TabPane("Compare", id="compare"):
-                yield CompareTab(id="compare-tab")
             with TabPane("Scenarios", id="scenarios"):
                 yield ScenariosTab(id="scenarios-tab")
             with TabPane("History", id="history"):
                 yield HistoryTab(id="history-tab")
-            with TabPane("Profiles", id="setup"):
-                yield ProfilesTab(id="setup-tab")
         yield Footer()
 
     def action_refresh(self) -> None:
         # Force-refresh every tab that pulls from the DB. Cheap; user-triggered.
         refreshed = 0
         for tab in self.query(
-            "ScenariosTab, HistoryTab, RankingsTab, HomeTab, CompareTab"
+            "ScenariosTab, HistoryTab, RankingsTab, HomeTab"
         ):
             for method in ("reload", "refresh_data", "refresh_from_db"):
                 fn = getattr(tab, method, None)
@@ -121,7 +114,7 @@ class TooleryApp(App):
     async def _launch_modal_worker(self, endpoint: EndpointInfo) -> None:
         interrupted = self._find_interrupted_run(endpoint)
         args = await self.push_screen_wait(
-            LaunchModal(endpoint, self._adapters_cache, interrupted_run=interrupted))
+            LaunchModal(endpoint, interrupted_run=interrupted))
         if args is None:
             return
         try:
@@ -133,7 +126,7 @@ class TooleryApp(App):
         if args.resume:
             self.notify(f"Resuming run: {args.resume}")
         else:
-            self.notify(f"Run started: {args.model} / {args.adapter}")
+            self.notify(f"Run started: {args.model}")
         self.query_one(TabbedContent).active = "home"
         self._watch_subprocess_worker(args)
 
@@ -189,8 +182,8 @@ class TooleryApp(App):
         # Build a RunArgs that satisfies validation; CLI re-hydrates from DB.
         args = runner_subprocess.RunArgs(
             model="resume", base_url="http://placeholder",
-            adapter="raw", tier="all", trials=1, concurrency=1,
-            with_perf=False, cluster="single", resume=run_id,
+            tier="all", trials=1, concurrency=1,
+            with_perf=False, resume=run_id,
         )
         try:
             self.run_subprocess = await runner_subprocess.spawn_run(args)

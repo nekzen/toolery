@@ -442,7 +442,7 @@ def test_profile_run_shows_effective_tps():
     ]
     text = _profile_run(results).plain
     # 100 completion tokens / 1.0s = 100 gen t/s, labeled as tool-test measured.
-    assert "eff gen t/s (tool tests): 100.0" in text
+    assert "eff gen t/s: 100.0" in text
 
 
 def test_profile_run_tps_na_without_tokens():
@@ -462,4 +462,14 @@ def test_profile_run_tps_na_with_none_columns():
          "ranking_dims_json": "[\"overall\"]", "completion_tokens": None, "gen_ms": None},
     ]
     text = _profile_run(results).plain
-    assert "eff gen t/s (tool tests): n/a" in text
+    assert "eff gen t/s: n/a" in text
+
+
+def test_profile_run_is_the_plain_pass_rate():
+    """Regression: 383 of 400 trials passed read 'overall: 0.0%' (the old
+    dimension tags). The summary is trials passed / trials run."""
+    from toolery.tui.home_tab import _profile_run
+    rows = ([{"status": "pass", "tier": "hard", "category": "rp_long_context"}] * 383
+            + [{"status": "fail", "tier": "hard", "category": "rp_long_context"}] * 17)
+    text = _profile_run(rows).plain
+    assert "score: 95.8%" in text and "(383/400 trials passed)" in text

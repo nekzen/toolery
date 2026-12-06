@@ -13,7 +13,6 @@ from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, DataTable, Input, Label, Markdown, Static
 
-from toolery.compare import compare_runs
 from toolery.core.models import effective_tps
 from toolery.core.store import Store
 from toolery.tui.home_tab import _DIM_LABEL
@@ -110,6 +109,10 @@ class ConfirmRemoveRunningModal(ModalScreen[bool]):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         self.dismiss(event.button.id == "confirm")
+
+
+def _pct(x: float | None) -> str:
+    return "" if x is None else f"{100 * x:.1f}"
 
 
 class MarkdownModal(ModalScreen[None]):
@@ -413,7 +416,7 @@ class HistoryTab(Container):
     def on_mount(self) -> None:
         tbl = self.query_one("#history-table", DataTable)
         tbl.add_columns("#", "run_id", "model", "status", "started_at",
-                        "duration (s)", "adapters")
+                        "duration (s)", "score", "correct.", "profile", "note")
         try:
             self.query_one("#runs-section").border_title = "Past runs"
         except Exception:
@@ -454,6 +457,7 @@ class HistoryTab(Container):
         self.refresh_data(self._current_filter())
 
     def refresh_data(self, filter_str: str = "") -> None:
+        from toolery.rankings.latest import run_score
         tbl = self.query_one("#history-table", DataTable)
         # Preserve the highlighted run across the rebuild so auto-refresh
         # doesn't yank the cursor back to the top while the user is browsing.
@@ -471,16 +475,14 @@ class HistoryTab(Container):
         for r in store.fetch_all_runs():
             if filter_str and filter_str.lower() not in (r["run_id"] + r["model"]).lower():
                 continue
-            with store.conn() as c:
-                adapters = [row["adapter"] for row in
-                            c.execute("SELECT adapter FROM adapters_in_run WHERE run_id=?",
-                                      (r["run_id"],)).fetchall()]
             i += 1
             raw_status = r["status"] or ""
             status_cell = _STATUS_EMOJI.get(raw_status, raw_status)
+            sc = run_score(store, r)
             tbl.add_row(str(i), r["run_id"], r["model"], status_cell,
                         r["started_at"] or "", f"{r['duration_s'] or 0:.1f}",
-                        ",".join(adapters))
+                        _pct(sc.score) if sc else "", _pct(sc.correctness) if sc else "",
+                        (sc.profile or "") if sc else "", (sc.note or "") if sc else "")
             row_run_ids.append(r["run_id"])
         if prev_run_id and prev_run_id in row_run_ids:
             tbl.move_cursor(row=row_run_ids.index(prev_run_id))
@@ -566,29 +568,20 @@ class HistoryTab(Container):
             self._set_anchor_banner(None)
             self.app.notify("Diff anchor cleared", markup=False)
             return
-        # Two different runs — run compare.
+        # Two different runs — open the comparison.
         anchor = self._diff_anchor
         self._diff_anchor = None
         self._set_anchor_banner(None)
-        try:
-            md = self._build_diff_md(anchor, run_id)
-        except Exception as e:
-            self.app.notify(f"Diff failed: {e}",
-                            severity="error", markup=False)
-            return
-        await self.app.push_screen_wait(
-            MarkdownModal(f"Diff — {anchor}  vs  {run_id}", md))
-
-    def _build_diff_md(self, run_a: str, run_b: str) -> str:
-        results_dir = Path(
-            os.environ.get("TOOLERY_RESULTS_DIR", "./results"))
-        def safe(s):
-            return s.replace("/", "_")
-        out_path = (results_dir / "compare"
-                    / f"{safe(run_a)}__vs__{safe(run_b)}.md")
+        from toolery.rankings.latest import run_score
+        from toolery.tui.compare_screen import CompareScreen
         store = self._store()
-        compare_runs(store=store, run_a=run_a, run_b=run_b, out_path=out_path)
-        return out_path.read_text(encoding="utf-8")
+        ra, rb = store.fetch_run(anchor), store.fetch_run(run_id)
+        a = run_score(store, ra) if ra else None
+        b = run_score(store, rb) if rb else None
+        if a is None or b is None:
+            self.app.notify("One of the runs has no results to compare.", severity="warning", markup=False)
+            return
+        self.app.push_screen(CompareScreen(a, b, profile="all (two runs)"))
 
     def _set_anchor_banner(self, run_id: str | None) -> None:
         banner = self.query_one("#hist-banner", Static)

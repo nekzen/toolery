@@ -20,6 +20,13 @@ _BACKOFF_MAX_SECONDS = 30.0
 _CONNECT_TIMEOUT_S = 10.0
 
 
+class MalformedToolCall(RuntimeError):
+    """The server could not parse the tool call the model wrote (llama-server
+    answers HTTP 500 "Failed to parse tool call arguments as JSON"). The
+    model's fault, not the server's: at temperature 0 a retry writes the
+    same broken call, so none is made."""
+
+
 class ScenarioTimeBudgetExhausted(TimeoutError):
     """The scenario's time budget ran out before the next request could be
     sent or answered."""
@@ -66,17 +73,102 @@ def _normalise_base_url(base_url: str) -> str:
     return url + "/v1"
 
 
+_DECODER = json.JSONDecoder()
+
+
+def _as_call(obj: object, allowed: set[str]) -> tuple[str, dict] | None:
+    """(name, arguments) when `obj` is a tool call written as JSON:
+    {"name", "arguments"|"parameters"}, possibly wrapped in "function" or
+    "tool_call". Only names of tools the scenario exposes count."""
+    if not isinstance(obj, dict):
+        return None
+    for key in ("tool_call", "function"):
+        if isinstance(obj.get(key), dict) and "name" in obj[key]:
+            obj = obj[key]
+    name = obj.get("name")
+    if not isinstance(name, str) or name not in allowed:
+        return None
+    args = obj.get("arguments", obj.get("parameters", {}))
+    if isinstance(args, str):
+        try:
+            args = json.loads(args) if args.strip() else {}
+        except json.JSONDecodeError:
+            args = {"_raw": args}
+    return name, args if isinstance(args, dict) else {"_raw": args}
+
+
+def repair_empty_args(raw_args, tool_schema: dict | None) -> str | None:
+    """'{}' when a call to a tool that takes no argument came back as '{' (or
+    empty), else None. llama.cpp's Mistral tool-call parser returns '{' for a
+    call the model wrote correctly as `[TOOL_CALLS]git_status[ARGS]{}`
+    (checked on the raw completion). Left as is, the call fails, and the next
+    request fails too: the server cannot re-render its own JSON (500). A model
+    is not scored on a server's parsing bug."""
+    if not isinstance(raw_args, str) or raw_args.strip() not in ("{", ""):
+        return None
+    params = ((tool_schema or {}).get("function") or {}).get("parameters") or {}
+    if params.get("properties") or params.get("required"):
+        return None
+    return "{}"
+
+
+def parse_text_tool_calls(text: str | None, allowed: set[str]) -> list[tuple[str, dict]]:
+    """Tool calls a model wrote as JSON inside its reply, instead of in its
+    native format. Neural-v1-24B (a Mistral Small 3.2 merge) answers
+    ```python {"name": "read_file", "arguments": "{\"path\": ...}"} ``` and
+    never emits [TOOL_CALLS], so llama-server returns plain text. Every
+    JSON object or array in the text is tried, in order; nested objects of a
+    call are not counted twice."""
+    calls: list[tuple[str, dict]] = []
+    i, text = 0, text or ""
+    while i < len(text):
+        if text[i] not in "{[":
+            i += 1
+            continue
+        try:
+            obj, end = _DECODER.raw_decode(text, i)
+        except json.JSONDecodeError:
+            i += 1
+            continue
+        found = [call for item in (obj if isinstance(obj, list) else [obj])
+                 if (call := _as_call(item, allowed))]
+        if found:
+            calls += found
+            i = end
+        else:
+            i += 1
+    return calls
+
+
 class OpenAIRawAdapter:
     name = "raw"
     version = "0.2"
     # The budget is enforced here but never shown to the model, so raising the
     # cutoff (Runner.budget_slack) leaves the model's trajectory unchanged up
     # to the strict limit — which is what makes strict_view() exact. Adapters
-    # that put the budget in the prompt (hermes) must not opt in.
+    # that put the budget in the prompt must not opt in.
     supports_budget_slack = True
 
     def __init__(self, base_url: str, api_key: str = "", concurrency: int = 4,
-                 max_retries: int = 4) -> None:
+                 max_retries: int = 4, text_tool_calls: bool = False,
+                 max_tokens: int = 0, parallel_tool_calls: bool | None = None) -> None:
+        # Sent only when set. False: one tool call per reply. llama-server's
+        # grammar for parallel calls pushed Mistral Small 3.2 into a second
+        # call it did not want, and returned it cut to "{" (raw, the model
+        # wrote one call and stopped).
+        self.parallel_tool_calls = parallel_tool_calls
+        # Cap on the tokens generated per request when the scenario sets
+        # none (0 = no cap). Mistral Small 3.2 at temperature 0 can loop until
+        # the context is full: 64,600 tokens and ten minutes for one request
+        # on hard-03-async-polling. A loop fails either way; the cap only
+        # stops it sooner.
+        self.max_tokens = max_tokens
+        # Measurement only: also accept tool calls written as JSON in the
+        # reply's text. Results carry the adapter name "raw-text" so they
+        # never mix with a normal raw run.
+        self.text_tool_calls = text_tool_calls
+        if text_tool_calls:
+            self.name = "raw-text"
         self.base_url = _normalise_base_url(base_url)
         self.api_key = api_key
         self.max_retries = max_retries
@@ -104,6 +196,12 @@ class OpenAIRawAdapter:
             resp = await self._client.post(url, json=payload, headers=headers,
                                            timeout=_request_timeout(deadline))
             latency_ms = int((time.monotonic() - t0) * 1000)
+            if resp.status_code == 500 and "parse tool call" in resp.text:
+                try:
+                    detail = resp.json()["error"]["message"]
+                except (ValueError, KeyError, TypeError):
+                    detail = resp.text[:300]
+                raise MalformedToolCall(f"malformed tool call: {detail}")
             retryable = resp.status_code == 429 or 500 <= resp.status_code < 600
             if retryable and attempt < self.max_retries:
                 await asyncio.sleep(_retry_delay(attempt, resp))
@@ -139,7 +237,13 @@ class OpenAIRawAdapter:
                 if getattr(sampling, key) is not None:
                     sampling_sent[key] = getattr(sampling, key)
 
+        allowed_tools = {t["function"]["name"] for t in tools_schema}
+        text_calls_parsed = 0
+        if self.max_tokens and "max_tokens" not in sampling_sent:
+            sampling_sent["max_tokens"] = self.max_tokens
         tool_calls_recorded: list[ToolCall] = []
+        schema_by_name = {(s.get("function") or {}).get("name"): s for s in tools_schema or []}
+        empty_args_repaired = 0
         usage_records: list[TurnUsage] = []
         final_response: str | None = None
         pending_follow_ups = list(scenario.follow_ups)
@@ -156,6 +260,8 @@ class OpenAIRawAdapter:
                 # Only include the key when the scenario actually exposes tools.
                 if tools_schema:
                     payload["tools"] = tools_schema
+                    if self.parallel_tool_calls is not None:
+                        payload["parallel_tool_calls"] = self.parallel_tool_calls
                 headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
                 resp, req_latency_ms = await self._post_with_retry(payload, headers, deadline)
                 data = resp.json()
@@ -181,6 +287,14 @@ class OpenAIRawAdapter:
                 # correct answers and the model carries its own scratchpad into
                 # subsequent turn context.
                 msg["content"] = strip_reasoning_tags(msg.get("content"))
+                if self.text_tool_calls and tools_schema and not msg.get("tool_calls"):
+                    parsed = parse_text_tool_calls(msg.get("content"), allowed_tools)
+                    if parsed:
+                        text_calls_parsed += len(parsed)
+                        msg["tool_calls"] = [
+                            {"id": f"t{turn_idx:02d}{k:06d}", "type": "function",
+                             "function": {"name": name, "arguments": json.dumps(args)}}
+                            for k, (name, args) in enumerate(parsed)]
                 messages.append(msg)
                 tool_calls = msg.get("tool_calls") or []
                 if not tool_calls:
@@ -196,6 +310,10 @@ class OpenAIRawAdapter:
                     break
                 for tc in tool_calls:
                     name = tc["function"]["name"]
+                    fixed = repair_empty_args(tc["function"].get("arguments"), schema_by_name.get(name))
+                    if fixed is not None:
+                        tc["function"]["arguments"] = fixed      # also in `messages`, sent back next turn
+                        empty_args_repaired += 1
                     raw_args = tc["function"]["arguments"]
                     try:
                         args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
@@ -224,6 +342,10 @@ class OpenAIRawAdapter:
 
         duration_ms = int((time.monotonic() - started) * 1000)
         metadata: dict = {"base_url": self.base_url, "model": model}
+        if self.text_tool_calls:
+            metadata["text_tool_calls"] = text_calls_parsed
+        if empty_args_repaired:
+            metadata["empty_args_repaired"] = empty_args_repaired
         traced = [Message.model_validate(m) for m in messages]
         if scenario.sampling:
             metadata["sampling"] = sampling_sent

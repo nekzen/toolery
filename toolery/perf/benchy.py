@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import shutil
 import subprocess
 import tempfile
@@ -90,6 +91,9 @@ def run_benchy(*, model: str, base_url: str, pp: int = 4096, tg: int = 512,
         "--runs", str(runs),
         "--format", "json", "--save-result", str(output_file),
     ]
+    api_key = os.environ.get("OPENAI_API_KEY", "")
+    if api_key:
+        cmd += ["--api-key", api_key]
     if extra_args:
         cmd += extra_args
     completed = subprocess.run(cmd, capture_output=True, text=True)

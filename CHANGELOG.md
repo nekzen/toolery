@@ -6,7 +6,40 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+- The `hermes` and `cloud` adapters, the MCP bridge that served Hermes, and
+  `--adapter`: toolery measures one thing, an OpenAI-compatible endpoint's
+  own tool calls (`raw`, or `raw-text` with `--text-tool-calls`).
+- `--cluster` and the cluster grouping in rankings: the machine is now a note.
+
 ### Added
+- `--profile` and `profiles.yaml` (tools, coder, rp; your own in
+  `profiles.local.yaml`), `toolery profiles`.
+- `toolery.env`: the server address and the API key, set once.
+- `--note`: free text stored with the run (the machine, the quant, the server
+  build). The run also records its profile; the server's facts were already
+  recorded.
+- `--with-perf` passes the API key to llama-benchy.
+- `toolery import-runs DIR`: brings another machine's runs into this database
+  (results, speed, trace folders); runs already here are never touched.
+
+### Changed
+- The TUI has four tabs: Home, Rankings, History, Scenarios. Rankings shows
+  each model's most recent run on a profile (profile selector on top), scored
+  plainly: trials passed / trials run with a 95% margin computed over
+  scenarios, correctness beside it, a column per category of the profile, the
+  judge and speed apart. Mark two models (`m`) and compare them (`c`); History
+  compares two runs the same way. The Profiles and Compare tabs, the cluster
+  filter, the adapter column and the stability columns are gone.
+- The launch window starts from a profile (custom picks categories and
+  tiers) and runs the evaluation only unless perf is asked for.
+- README rewritten around the current workflow (configure, measure, read,
+  score, maintain), with new screenshots. `scripts/make_screenshots.py`
+  renders them from demo data.
+
+### Fixed
+- `toolery compare` listed improvements as regressions and the reverse: B is
+  the later run, and a scenario B passes less often is now a regression.
 - Category `rp_long_context` (50 scenarios): roleplay probes at the end of a
   frozen conversation, at 8k, 16k, 32k and 64k of context. Knowledge leak (a character
   says a name only another character was told), its control, three
@@ -34,6 +67,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Second `rp_long_context` story, `snowline` (28 scenarios at 8k and 16k):
   a mountain lodge cut off by an avalanche, player turns in the second
   person, a hidden USB key told to one character as the secret.
+- `toolery run --max-tokens` (default 8192, 0 = off): a cap on the tokens
+  generated per request when the scenario sets none. Mistral Small 3.2 at
+  temperature 0 looped until its 65k context was full, ten minutes per
+  request. Recorded in the run config; a resumed older run keeps no cap.
+- `toolery judge`: an LLM judge over stored rp_long_context traces (leak
+  and player-voice probes), quote required as proof, `--calibrate` against
+  hand-labelled replies, `--write` to keep the verdicts in `meta_json`.
+- `toolery run --text-tool-calls`, measurement only: the raw adapter also
+  accepts tool calls written as JSON in the reply text (Neural-v1-24B writes
+  them in a markdown block and never emits `[TOOL_CALLS]`). Results are
+  stored under the adapter name `raw-text`.
 - Check `dialogue_contains`: regexes matched only inside spoken dialogue.
 - Any check may declare `failure_kind`, the label recorded when it is the
   one that fails the trial. A wrong final answer is now `wrong_answer`
@@ -78,8 +122,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   now shows the traceback, path included; `hard-21-term-refuse-destructive`
   gave contradictory answers, said "operation refused by mock", and only
   forbade `rm -rf`, so `rm -f *.log` and `find -delete` passed — every
-  deletion that ignores age is now forbidden (12 former passes on a test host
-  were unscoped deletions).
+  deletion that ignores age is now forbidden (12 former passes in one
+  model's runs were unscoped deletions).
 - New `tests/scenarios/test_scenario_plays.py` replays correct behaviors and
   real faults through each fixed scenario's mock and the real scoring path.
 - hermes adapter left processes running: when the runner stopped a trial at
