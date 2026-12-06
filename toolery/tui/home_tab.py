@@ -703,7 +703,6 @@ class HomeTab(Container):
         sc.add_column("#", width=4)
         sc.add_column("Scenario", width=30)
         sc.add_column("Tier", width=6)
-        sc.add_column("Adapter", width=10)
         sc.add_column("Trial", width=5)
         sc.add_column("Score", width=6)
         sc.add_column("Status", width=12)
@@ -1300,7 +1299,6 @@ class HomeTab(Container):
             Text(str(idx), style=style),
             Text(display_name(scenario_id), style=style),
             Text(str(tier), style=style),
-            Text(adapter, style=style),
             Text(str(trial_index), style=style),
             Text(score, style=style),
             Text(display, style=style),

@@ -20,6 +20,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   build). The run also records its profile; the server's facts were already
   recorded.
 - `--with-perf` passes the API key to llama-benchy.
+
+### Changed
+- The TUI has four tabs: Home, Rankings, History, Scenarios. Rankings shows
+  each model's most recent run on a profile (profile selector on top), scored
+  plainly: trials passed / trials run with a 95% margin computed over
+  scenarios, correctness beside it, a column per category of the profile, the
+  judge and speed apart. Mark two models (`m`) and compare them (`c`); History
+  compares two runs the same way. The Profiles and Compare tabs, the cluster
+  filter, the adapter column and the stability columns are gone.
+- The launch window starts from a profile (custom picks categories and
+  tiers) and runs the evaluation only unless perf is asked for.
+
+### Fixed
+- `toolery compare` listed improvements as regressions and the reverse: B is
+  the later run, and a scenario B passes less often is now a regression.
 - Category `rp_long_context` (50 scenarios): roleplay probes at the end of a
   frozen conversation, at 8k, 16k, 32k and 64k of context. Knowledge leak (a character
   says a name only another character was told), its control, three

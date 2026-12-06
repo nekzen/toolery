@@ -29,9 +29,20 @@ def _difficulty_options() -> list[tuple[str, str]]:
     return [("All difficulties", "all")] + [(_humanize(t.value), t.value) for t in Tier]
 
 
+def _profile_categories() -> dict[str, set[str] | None]:
+    from toolery.tui.rankings_tab import _profiles
+    try:
+        return {k: v for k, v in _profiles().items() if k != "all"}
+    except ValueError:
+        return {}
+
+
 def _category_options() -> list[tuple[str, str]]:
-    """(label, value) pairs for the category filter, 'all' first."""
-    return [("All categories", "all")] + [(_humanize(c.value), c.value) for c in Category]
+    """(label, value) pairs for the category filter: 'all', the profiles
+    (their categories), then each category."""
+    return ([("All categories", "all")]
+            + [(f"Profile: {name}", f"profile:{name}") for name in _profile_categories()]
+            + [(_humanize(c.value), c.value) for c in Category])
 
 
 class ScenariosTab(Container):
@@ -144,7 +155,11 @@ class ScenariosTab(Container):
         rows = list(self._scenarios.values())
         if difficulty != "all":
             rows = [s for s in rows if s.tier.value == difficulty]
-        if category != "all":
+        if category.startswith("profile:"):
+            cats = _profile_categories().get(category.removeprefix("profile:"))
+            if cats is not None:
+                rows = [s for s in rows if s.category.value in cats]
+        elif category != "all":
             rows = [s for s in rows if s.category.value == category]
         rows.sort(key=lambda s: (_TIER_ORDER.get(s.tier.value, 99), display_name(s.id)))
         return rows
@@ -207,7 +222,7 @@ class ScenariosTab(Container):
         self._render_task(scenario_id)
         tbl = self.query_one("#sc-table", DataTable)
         tbl.clear(columns=True)
-        tbl.add_columns("#", "Model", "Adapter", "n", "pass", "med calls",
+        tbl.add_columns("#", "Model", "n", "pass", "med calls",
                         "med ms", "top failure")
         results_dir = Path(os.environ.get("TOOLERY_RESULTS_DIR", "./results"))
         store = Store(results_dir / "runs.db")
@@ -217,12 +232,13 @@ class ScenariosTab(Container):
             res = c.execute(
                 "SELECT * FROM scenario_results WHERE scenario_id=?", (scenario_id,)
             ).fetchall()
-        grouped: dict[tuple[str, str], list[dict]] = defaultdict(list)
+        grouped: dict[str, list[dict]] = defaultdict(list)
         for r in res:
             r = dict(r)
-            model = runs_meta.get(r["run_id"], {}).get("model", "?")
-            grouped[(model, r["adapter"])].append(r)
-        for i, ((model, adapter), rs) in enumerate(grouped.items(), start=1):
+            if r["run_id"] not in runs_meta:          # a deleted run
+                continue
+            grouped[runs_meta[r["run_id"]]["model"]].append(r)
+        for i, (model, rs) in enumerate(grouped.items(), start=1):
             n = len(rs)
             pass_n = sum(1 for x in rs if x["status"] == "pass")
             med_calls = int(statistics.median(x["call_count"] for x in rs))
@@ -235,8 +251,8 @@ class ScenariosTab(Container):
                 pass_cell = f"❌ {pass_n}/{n}"
             else:
                 pass_cell = f"⚠ {pass_n}/{n}"
-            tbl.add_row(str(i), model, adapter, str(n), pass_cell,
+            tbl.add_row(str(i), model, str(n), pass_cell,
                         str(med_calls), str(med_lat), top)
         self.query_one("#sc-stats", Static).update(
-            f"Showing data for {scenario_id} across {len(grouped)} model×adapter combinations."
+            f"Showing data for {scenario_id} across {len(grouped)} models."
         )

@@ -56,11 +56,10 @@ def test_compare_summary_json_is_valid_json_with_expected_shape(tmp_path):
     assert data["common_scenarios"] == 6
     assert len(data["metrics"]) == 1
     assert data["metrics"][0]["name"] == "Overall"
-    # B passes "easy-hard-x" where A fails it -> B is better here, which this
-    # module's convention records as a *regression* (B -> A got worse).
-    assert len(data["regressions"]) == 1
-    assert data["regressions"][0]["scenario_id"] == "easy-hard-x"
-    assert data["improvements"] == []
+    # B (the later run) passes "easy-hard-x" where A fails it: an improvement.
+    assert len(data["improvements"]) == 1
+    assert data["improvements"][0]["scenario_id"] == "easy-hard-x"
+    assert data["regressions"] == []
 
 
 def test_compare_summary_json_matches_markdown_report_numbers(tmp_path):

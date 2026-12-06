@@ -35,9 +35,10 @@ def test_category_options_cover_every_category_in_english():
     opts = st._category_options()
     values = [v for _label, v in opts]
     assert values[0] == "all"
-    # Every Category enum value is offered exactly once.
-    assert set(values[1:]) == {c.value for c in Category}
-    assert len(values) == len(Category) + 1
+    # The profiles come first, then every Category enum value exactly once.
+    cats = [v for v in values[1:] if not v.startswith("profile:")]
+    assert set(cats) == {c.value for c in Category} and len(cats) == len(Category)
+    assert "profile:rp" in values
     labels = {v: label for label, v in opts}
     assert labels["all"] == "All categories"
     assert labels["tool_selection"] == "Tool selection"

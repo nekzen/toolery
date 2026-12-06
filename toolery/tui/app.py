@@ -11,11 +11,9 @@ from textual.widgets import Footer, Header, TabbedContent, TabPane
 from toolery.core import runner_subprocess
 from toolery.core.endpoint_scanner import EndpointInfo
 from toolery.core.store import Store
-from toolery.tui.compare_tab import CompareTab
 from toolery.tui.history_tab import HistoryTab
 from toolery.tui.home_tab import HomeTab
 from toolery.tui.launch_modal import LaunchModal
-from toolery.tui.profiles_tab import ProfilesTab
 from toolery.tui.rankings_tab import RankingsTab
 from toolery.tui.scenarios_tab import ScenariosTab
 
@@ -78,21 +76,17 @@ class TooleryApp(App):
                 )
             with TabPane("Rankings", id="rankings"):
                 yield RankingsTab(id="rankings-tab")
-            with TabPane("Compare", id="compare"):
-                yield CompareTab(id="compare-tab")
             with TabPane("Scenarios", id="scenarios"):
                 yield ScenariosTab(id="scenarios-tab")
             with TabPane("History", id="history"):
                 yield HistoryTab(id="history-tab")
-            with TabPane("Profiles", id="setup"):
-                yield ProfilesTab(id="setup-tab")
         yield Footer()
 
     def action_refresh(self) -> None:
         # Force-refresh every tab that pulls from the DB. Cheap; user-triggered.
         refreshed = 0
         for tab in self.query(
-            "ScenariosTab, HistoryTab, RankingsTab, HomeTab, CompareTab"
+            "ScenariosTab, HistoryTab, RankingsTab, HomeTab"
         ):
             for method in ("reload", "refresh_data", "refresh_from_db"):
                 fn = getattr(tab, method, None)

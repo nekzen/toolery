@@ -8,9 +8,7 @@ async def test_app_has_expected_tabs():
     app = TooleryApp(run_id=None)
     async with app.run_test() as pilot:
         await pilot.pause()
-        # The Live tab was folded into Home; tabs are now:
-        # Home, Rankings, Compare, Scenarios, History, Profiles.
+        # Four tabs: Compare is a view opened from Rankings or History, and
+        # the role profiles live in Rankings' profile selector.
         pane_ids = {p.id for p in app.query("TabPane")}
-        assert "live" not in pane_ids
-        assert {"home", "rankings", "compare",
-                "scenarios", "history", "setup"} <= pane_ids
+        assert pane_ids == {"home", "rankings", "scenarios", "history"}

@@ -68,11 +68,12 @@ def compare_summary(*, store: Store, run_a: str, run_b: str) -> dict:
         b_pass = sum(1 for r in b_by_scenario[s] if r["status"] == "pass")
         a_total = len(a_by_scenario[s])
         b_total = len(b_by_scenario[s])
+        # B is the later run: a scenario B passes less often is a regression.
         if a_pass / max(a_total, 1) > b_pass / max(b_total, 1):
-            improvements.append({"scenario_id": s, "a_pass": a_pass, "a_total": a_total,
-                                  "b_pass": b_pass, "b_total": b_total})
-        elif a_pass / max(a_total, 1) < b_pass / max(b_total, 1):
             regressions.append({"scenario_id": s, "a_pass": a_pass, "a_total": a_total,
+                                "b_pass": b_pass, "b_total": b_total})
+        elif a_pass / max(a_total, 1) < b_pass / max(b_total, 1):
+            improvements.append({"scenario_id": s, "a_pass": a_pass, "a_total": a_total,
                                  "b_pass": b_pass, "b_total": b_total})
         else:
             identical += 1

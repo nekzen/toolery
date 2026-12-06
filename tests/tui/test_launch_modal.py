@@ -1,7 +1,7 @@
 import pytest
 from textual import work
 from textual.app import App
-from textual.widgets import Input, SelectionList, Static
+from textual.widgets import Input, RadioButton, SelectionList, Static
 
 from toolery.core.endpoint_scanner import EndpointInfo
 from toolery.tui.launch_modal import LaunchModal
@@ -87,6 +87,8 @@ async def test_modal_category_single_pick_deselects_all():
     app = _Host(_endpoint())
     async with app.run_test(size=(120, 50)) as pilot:
         await pilot.pause()
+        app.screen.query_one("#profile-custom", RadioButton).value = True
+        await pilot.pause()
         sl = app.screen.query_one("#category", SelectionList)
         sl.select("coding")
         await pilot.pause()
@@ -102,6 +104,8 @@ async def test_modal_category_is_multiselect():
     than replacing the first — the column is not single-choice."""
     app = _Host(_endpoint())
     async with app.run_test(size=(120, 50)) as pilot:
+        await pilot.pause()
+        app.screen.query_one("#profile-custom", RadioButton).value = True
         await pilot.pause()
         sl = app.screen.query_one("#category", SelectionList)
         sl.select("coding")
@@ -120,6 +124,8 @@ async def test_modal_reselecting_all_clears_specifics():
     app = _Host(_endpoint())
     async with app.run_test(size=(120, 50)) as pilot:
         await pilot.pause()
+        app.screen.query_one("#profile-custom", RadioButton).value = True
+        await pilot.pause()
         sl = app.screen.query_one("#category", SelectionList)
         sl.select("coding")
         await pilot.pause()
@@ -136,6 +142,8 @@ async def test_modal_tier_is_multiselect():
     """Difficulty tiers behave the same as categories — multi-select."""
     app = _Host(_endpoint())
     async with app.run_test(size=(120, 50)) as pilot:
+        await pilot.pause()
+        app.screen.query_one("#profile-custom", RadioButton).value = True
         await pilot.pause()
         sl = app.screen.query_one("#tier", SelectionList)
         sl.select("easy")
@@ -158,3 +166,16 @@ async def test_modal_note_is_passed_to_the_run():
         await pilot.pause()
     assert app.result is not None
     assert app.result.note == "Q5_K_M, 2 GPUs"
+
+
+@pytest.mark.asyncio
+async def test_modal_defaults_to_the_first_profile_and_eval_only():
+    app = _Host(_endpoint())
+    async with app.run_test(size=(120, 50)) as pilot:
+        await pilot.pause()
+        assert not app.screen.query_one("#category-tier-row").display
+        await pilot.click("#run")
+        await pilot.pause()
+    assert app.result.profile == "tools"
+    assert app.result.category == "all" and app.result.with_perf is False
+    assert app.result.concurrency == 1
