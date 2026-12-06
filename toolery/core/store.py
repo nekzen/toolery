@@ -371,6 +371,13 @@ class Store:
                 (run_id,),
             )
 
+    def fetch_perf_for_run(self, run_id: str) -> list[dict]:
+        """llama-benchy's figures for a run, one row per depth (empty when the
+        run did not measure speed)."""
+        with self.conn() as c:
+            return [dict(r) for r in c.execute(
+                "SELECT * FROM perf_results WHERE run_id=? ORDER BY depth", (run_id,)).fetchall()]
+
     def fetch_all_runs(self, include_deleted: bool = False) -> list[dict]:
         with self.conn() as c:
             if include_deleted:
