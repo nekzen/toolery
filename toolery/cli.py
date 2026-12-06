@@ -108,6 +108,26 @@ def list_runs(
     console.print(t)
 
 
+@app.command(name="import-runs")
+def import_runs_cmd(
+    src: Path = typer.Argument(..., help="another machine's toolery results folder (holding runs.db and runs/)"),  # noqa: B008
+    dry_run: bool = typer.Option(False, "--dry-run", help="list what would be imported, change nothing"),
+):
+    """Bring in the runs this database does not have yet (results, speed,
+    trace folders). Runs already here are never touched."""
+    from toolery.core.importer import import_runs
+    try:
+        rep = import_runs(src.expanduser(), _results_dir(), dry_run=dry_run)
+    except (FileNotFoundError, ValueError) as e:
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(2) from e
+    verb = "Would import" if dry_run else "Imported"
+    console.print(f"[green]{verb} {len(rep.imported)} run(s)[/green], {len(rep.skipped)} already here"
+                  + ("" if dry_run else f", {rep.traces_copied} trace folder(s) copied") + ".")
+    for run_id in rep.imported:
+        console.print(f"  + {run_id}")
+
+
 @app.command(name="delete-run")
 def delete_run(run_id: str = typer.Argument(...)):
     """Soft-delete a run (hidden from `list` unless --include-deleted; reversible via restore-run)."""

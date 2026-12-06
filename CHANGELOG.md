@@ -20,6 +20,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   build). The run also records its profile; the server's facts were already
   recorded.
 - `--with-perf` passes the API key to llama-benchy.
+- `toolery import-runs DIR`: brings another machine's runs into this database
+  (results, speed, trace folders); runs already here are never touched.
 
 ### Changed
 - The TUI has four tabs: Home, Rankings, History, Scenarios. Rankings shows
