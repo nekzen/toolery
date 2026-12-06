@@ -452,6 +452,17 @@ def run(
                 raise typer.Exit(2)
 
     api_model = served_model or model
+    # One token from the served model before anything is recorded: a wrong
+    # model name or a dead server would otherwise fail every trial and still
+    # end as a finished run.
+    from toolery.core.server_info import check_model
+    probe = check_model(base_url, api_model, local_key)
+    if probe.get("error"):
+        console.print(f"[red]Not started: {probe['error']}.[/red]")
+        if probe.get("available"):
+            console.print("  The server serves: " + ", ".join(probe["available"])
+                          + "\n  Pass one of them with --served-model (--model stays the name results are kept under).")
+        raise typer.Exit(2)
     # NIM model IDs use `<org>/<name>` — strip the slash so we don't create
     # nested directories under results/runs/.
     safe_model = model.replace("/", "_")

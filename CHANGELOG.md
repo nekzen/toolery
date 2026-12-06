@@ -20,6 +20,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   build). The run also records its profile; the server's facts were already
   recorded.
 - `--with-perf` passes the API key to llama-benchy.
+- `toolery run` asks the server for one token from the served model before
+  starting. A model name the server does not serve (vLLM, llama-swap), a
+  refused key or a dead server stops the run with the names the server
+  offers, instead of a finished run whose every trial failed.
 - `toolery import-runs DIR`: brings another machine's runs into this database
   (results, speed, trace folders); runs already here are never touched.
 

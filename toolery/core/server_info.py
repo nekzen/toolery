@@ -90,3 +90,42 @@ def count_tokens(base_url: str, text: str, api_key: str = "") -> int | None:
     except Exception:
         pass
     return None
+
+
+def check_model(base_url: str, model: str, api_key: str = "", timeout_s: float = 600.0) -> dict:
+    """Ask the server for one token from `model`, before any trial runs.
+
+    The same probe works for every backend: vLLM and llama-swap refuse a model
+    name they do not serve (404), llama-server answers whatever the name. A
+    long timeout leaves time for a proxy that loads the model on demand.
+
+    Returns {"ok": True}, or {"error": message, "available": [ids]} when the
+    run would fail on every trial. A timeout or an unexpected answer is not an
+    error: the run proceeds and its own retries and checks take over.
+    """
+    from toolery.adapters.openai_raw import _normalise_base_url
+    url = _normalise_base_url(base_url)
+    body = {"model": model, "max_tokens": 1,
+            "messages": [{"role": "user", "content": "Reply with OK."}]}
+    try:
+        with httpx.Client(timeout=timeout_s, headers=_headers(api_key)) as client:
+            r = client.post(f"{url}/chat/completions", json=body)
+            if r.status_code == 200:
+                return {"ok": True}
+            if r.status_code in (401, 403):
+                return {"error": f"the server refused the API key (HTTP {r.status_code})", "available": []}
+            if r.status_code in (400, 404):
+                available: list[str] = []
+                try:
+                    m = client.get(f"{url}/models", timeout=_TIMEOUT_S)
+                    available = [d["id"] for d in (m.json().get("data") or []) if isinstance(d, dict) and "id" in d]
+                except Exception:
+                    pass
+                if r.status_code == 404 or (available and model not in available):
+                    return {"error": f"the server does not serve the model '{model}' (HTTP {r.status_code})",
+                            "available": available}
+            return {"ok": True}
+    except httpx.ConnectError:
+        return {"error": f"nothing answers at {url}", "available": []}
+    except Exception:
+        return {"ok": True}
