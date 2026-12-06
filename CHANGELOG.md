@@ -42,6 +42,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   renders them from demo data.
 
 ### Fixed
+- The scorer treats every Unicode space as a space and drops invisible
+  characters: a reply writing "Widget\u202fB" (narrow no-break space, common
+  in French typography and in several models' output) failed a pattern
+  "Widget B". Non-breaking hyphens and the minus sign count as "-". Regex
+  checks see the same normalised text.
 - The `tools` and `coder` profiles no longer send `parallel_tool_calls: false`:
   it made the four scenarios tagged `parallel` (several calls in one turn)
   impossible for every model. Use `--no-parallel-tool-calls` only for a model

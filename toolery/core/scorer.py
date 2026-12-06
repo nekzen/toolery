@@ -251,7 +251,12 @@ _MATCH_CHAR_TRANS = str.maketrans({
     "‘": "'", "’": "'",   # curly single quotes → ascii apostrophe
     "“": '"', "”": '"',   # curly double quotes
     "–": "-", "—": "-",   # en/em dash
-    " ": " ",                   # nbsp
+    "\u2011": "-", "\u2010": "-", "\u2212": "-",   # non-breaking hyphen, hyphen, minus sign
+    # Every Unicode space is a space: models write "Widget\u202fB" (narrow
+    # no-break space) where the pattern says "Widget B".
+    **{chr(c): " " for c in (0x00A0, 0x1680, *range(0x2000, 0x200B), 0x202F, 0x205F, 0x3000)},
+    # Invisible characters are dropped.
+    **{chr(c): None for c in (0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x00AD)},
 })
 _MD_EMPHASIS = re.compile(r"[*_`]+")
 
@@ -655,8 +660,10 @@ def check_response_matches_regex(calls, chk, response):
     if not d.get("case_sensitive", False):
         flags |= re.IGNORECASE
 
+    text = response.translate(_MATCH_CHAR_TRANS)   # unicode spaces, dashes, invisibles
+
     def found(pattern: object) -> bool:
-        return re.search(str(pattern), response, flags) is not None
+        return re.search(str(pattern), text, flags) is not None
 
     all_of = d.get("all_of") or []
     missing = [p for p in all_of if not found(p)]
