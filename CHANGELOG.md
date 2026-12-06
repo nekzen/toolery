@@ -33,6 +33,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   filter, the adapter column and the stability columns are gone.
 - The launch window starts from a profile (custom picks categories and
   tiers) and runs the evaluation only unless perf is asked for.
+- README rewritten around the current workflow (configure, measure, read,
+  score, maintain), with new screenshots. `scripts/make_screenshots.py`
+  renders them from demo data.
 
 ### Fixed
 - `toolery compare` listed improvements as regressions and the reverse: B is
