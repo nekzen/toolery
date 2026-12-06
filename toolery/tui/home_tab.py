@@ -666,7 +666,7 @@ class HomeTab(Container):
                 "evaluation workspace control"
             )
             self.query_one("#training-control").border_title = (
-                "training control"
+                "run control"
             )
             self.query_one("#main-split-wrapper").border_title = (
                 "Evaluation workspace"
@@ -773,7 +773,7 @@ class HomeTab(Container):
             idx = 0
         await self._on_endpoint_selected(idx)
 
-    # ----------------------------------------------------- training control
+    # ---------------------------------------------------------- run control
 
     def _is_run_active(self) -> bool:
         """A run is 'active' if either:
