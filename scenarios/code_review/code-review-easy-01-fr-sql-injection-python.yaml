@@ -37,7 +37,9 @@ scoring:
         - ["injection SQL", "injection sql"]
     - check: response_satisfies
       any_of:
-        - ["requete preparee", "requetes preparees", "parametree", "parametrees", "requete parametree"]
+        - ["requete preparee", "requetes preparees", "parametree", "parametrees", "requete parametree",
+           "parametrise", "parametres lies", "parametre lie", "parametres bindes", "parametre binde",
+           "placeholder"]
   forbidden: []
   partial:
     - check: response_satisfies

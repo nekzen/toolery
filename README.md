@@ -128,7 +128,7 @@ Other options you will use:
 | `--perf-only` | Speed only, no scenarios. |
 | `--category`, `--tier`, `--ids` | Pick scenarios without a profile. |
 | `--trials`, `--concurrency`, `--timeout-scale`, `--budget-slack`, `--max-tokens` | What a profile sets, one by one. |
-| `--no-parallel-tool-calls` | Asks the server for one tool call per turn. |
+| `--no-parallel-tool-calls` | Asks the server for one tool call per turn. Only for a model whose server mishandles parallel calls: the four scenarios tagged `parallel` need several calls in one turn. |
 | `--text-tool-calls` | Accepts tool calls written as JSON in the reply text (stored as adapter `raw-text`, apart from native calls; give the run its own `--model` name). |
 | `--max-retries` | Retries transient failures only (429, 5xx, timeouts, connection resets), never a wrong answer. |
 

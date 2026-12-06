@@ -38,6 +38,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   renders them from demo data.
 
 ### Fixed
+- The `tools` and `coder` profiles no longer send `parallel_tool_calls: false`:
+  it made the four scenarios tagged `parallel` (several calls in one turn)
+  impossible for every model. Use `--no-parallel-tool-calls` only for a model
+  whose server mishandles parallel calls.
+- Three code-review scenarios accepted too few phrasings of a correct answer:
+  "paramètres liés/bindés", "codés en dur" (plural), "last index".
 - `toolery compare` listed improvements as regressions and the reverse: B is
   the later run, and a scenario B passes less often is now a regression.
 - Category `rp_long_context` (50 scenarios): roleplay probes at the end of a

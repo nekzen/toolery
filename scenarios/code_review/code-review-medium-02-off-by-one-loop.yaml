@@ -35,7 +35,8 @@ scoring:
   required:
     - check: response_satisfies
       any_of:
-        - ["off-by-one", "off by one", "last item", "last element"]
+        - ["off-by-one", "off by one", "last item", "last element", "last index", "last one", "final item",
+           "final element"]
     - check: response_satisfies
       any_of:
         - ["len(items)", "range(len(items))", "- 1"]

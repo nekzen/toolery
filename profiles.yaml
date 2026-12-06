@@ -2,6 +2,9 @@
 # A profile sets run options; any option given on the command line wins.
 # Keys: category (a list, or "all"), tier, trials, concurrency, timeout_scale,
 # budget_slack, max_tokens, parallel_tool_calls, base_url.
+# parallel_tool_calls is left to the server: scenarios tagged `parallel` need
+# several calls in one turn. Set it false (or --no-parallel-tool-calls) only for
+# a model whose server mishandles parallel calls.
 # Your own profiles go in profiles.local.yaml (never committed): a new name is
 # added, a name that exists here is replaced. `toolery profiles` shows them all.
 
@@ -16,7 +19,6 @@ tools:
   concurrency: 1
   timeout_scale: 8
   budget_slack: 2
-  parallel_tool_calls: false
 
 coder:
   description: "The coder role's categories: writing, fixing and reviewing code."
@@ -25,7 +27,6 @@ coder:
   concurrency: 1
   timeout_scale: 8
   budget_slack: 2
-  parallel_tool_calls: false
 
 rp:
   description: "Long-context roleplay probes (8k to 64k tokens), judged by rules and the LLM judge."
