@@ -75,7 +75,10 @@ class RankingsTab(Container):
 
     def __init__(self, id: str | None = None) -> None:
         super().__init__(id=id)
-        self._profile = "all"
+        # Open on the first profile (tools): "all" mixes runs that measured
+        # different things (a roleplay-only run beside a full tools run).
+        names = [n for n in _profiles() if n != "all"]
+        self._profile = names[0] if names else "all"
         self._rows: list[RunScore] = []
         self._marked: list[str] = []          # models, in the order they were marked
         self._sig: tuple | None = None
@@ -84,7 +87,7 @@ class RankingsTab(Container):
         yield Horizontal(id="profile-row")
         with Vertical(id="rank-section"):
             yield Static("", id="rank-help")
-            yield SafeDataTable(id="rank-matrix", zebra_stripes=True, cursor_type="row", fixed_columns=2)
+            yield SafeDataTable(id="rank-matrix", zebra_stripes=True, cursor_type="row", fixed_columns=5)
         with VerticalScroll(id="legend-section"):
             pad = max(len(h) for h, _ in LEGEND)
             yield Static("\n".join(f"[bold cyan]{h:<{pad}}[/bold cyan]  {d}" for h, d in LEGEND))
@@ -144,7 +147,7 @@ class RankingsTab(Container):
         tbl.add_column("Model", key="model")
         tbl.add_column("Score", key="score")
         tbl.add_column("±", key="margin")
-        tbl.add_column("Correct.", key="correct")
+        tbl.add_column("Correct.", key="correct")   # the first five columns stay put when scrolling
         tbl.add_column("Scen.", key="scen")
         for c in shown:
             tbl.add_column(CATEGORY_LABELS.get(c, c), key=f"cat:{c}")
