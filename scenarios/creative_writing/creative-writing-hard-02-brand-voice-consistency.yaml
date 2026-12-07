@@ -35,8 +35,8 @@ scoring:
   required:
     - check: response_matches_regex
       all_of:
-        - "(?m)^\\s*1\\."
-        - "(?m)^\\s*2\\."
+        - "(?m)^[\\s*#_>-]*1[.)]"
+        - "(?m)^[\\s*#_>-]*2[.)]"
     - check: response_satisfies
       any_of:
         - ["you"]

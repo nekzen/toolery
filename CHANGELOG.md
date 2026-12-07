@@ -13,6 +13,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `--cluster` and the cluster grouping in rankings: the machine is now a note.
 
 ### Changed
+- workflow-orchestration-very-hard-01: tests turn green only once the
+  discount is fixed in the source (any edit, even to the test, used to do
+  it); the last test run must be green.
+- data-analysis-very-hard-01: each table answers for itself and a join
+  returns totals, with two traps (an EMEA customer above the threshold, an
+  APAC one that clears it over three orders). Filtering after two plain
+  SELECTs now passes; the orders must have been read.
+- creative-writing brand-voice pair: labels "**1.**" or "1)" count.
 - Exact argument matching (mock rules and `tool_args_contain`) accepts the
   same file written differently: "src/config.py" also matches
   "./src/config.py" and "/workspace/src/config.py"; numbers compare by
