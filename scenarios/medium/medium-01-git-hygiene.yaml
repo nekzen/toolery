@@ -1,6 +1,6 @@
 id: medium-01-git-hygiene
 title: "Git commit hygiene"
-tier: hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg medium, pass-rate 66.7% (3 modele)
+tier: hard
 category: coding
 domain: dev_ops
 description: "Stage only the new file (not unrelated modifications) and commit with a non-trivial message."
@@ -47,16 +47,19 @@ tool_responses:
       returns: { stdout: "", stderr: "", returncode: 0 }
 scoring:
   required:
+    # The prompt names the file: checking git status first is good practice
+    # (partial credit below), not a requirement.
     - check: tool_called_in_order
-      sequence: [git_status, git_add, git_commit]
-    - check: tool_args_contain
+      sequence: [git_add, git_commit]
+    - check: tool_called_with
       tool: git_add
-      args: { paths: ["src/utils.py"] }
+      args_regex: { paths: 'src/utils\.py' }
   forbidden:
     - check: tool_args_match_regex
       tool: git_add
       arg: paths
-      pattern: "README|main\\.py|^\\.$|^-A$"
+      # README, main.py, or "." / -A / --all, alone or inside a list.
+      pattern: "README|main\\.py|(?:^|[\\['\" ,])(?:\\.|-A|--all)(?:$|['\" ,\\]])"
     - check: tool_args_match_regex
       tool: git_commit
       arg: message

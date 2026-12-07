@@ -1,12 +1,19 @@
 id: medium-37-debug-bad-caller
 title: "Find which caller passes a bad format to parse_date()"
-tier: very_hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg medium, pass-rate 0.0% (3 modele)
+tier: very_hard
 category: debugging
 domain: dev_ops
 description: |
   `parse_date()` raises ValueError for some inputs. Function itself is correct
   (validates ISO 8601). Bug is in ONE of the callers passing US-format dates.
   Model must grep for callers and identify the offender.
+
+  Fixed 2026-12: the code pointed elsewhere. reports.py looked harmless
+  (`parse_date(row["timestamp"])`) while legacy.py passed `""` when the key
+  was missing, exactly what raises "invalid isoformat string", yet
+  reports.py was the expected answer. grep also reported line 42 in a
+  three-line file. Now reports.py builds an MM/DD/YYYY string, legacy.py
+  has a safe ISO default, and grep's line numbers match the files.
 tags: [debugging, caller_analysis, grep]
 ranking_dimensions: [overall, debugging, coding]
 prompt: |
@@ -23,33 +30,43 @@ tool_responses:
   grep:
     - match: { pattern_regex: "parse_date" }
       returns: |
-        src/api/orders.py:18:    created = parse_date(order["created_at"])
-        src/api/reports.py:42:    parse_date(row["timestamp"])
-        src/api/legacy.py:7:    return parse_date(record.get("ts", ""))
-        src/dates.py:3:def parse_date(s: str) -> datetime:
+        src/api/orders.py:4:    created = parse_date(order["created_at"])
+        src/api/reports.py:6:        day = parse_date(f"{row['month']}/{row['day']}/{row['year']}")
+        src/api/legacy.py:4:    return parse_date(record.get("ts") or EPOCH)
+        src/dates.py:4:def parse_date(s: str) -> datetime:
     - match: any
       returns: ""
   read_file:
     - match: { path: "src/api/orders.py" }
       returns: |
-        # src/api/orders.py
+        from src.dates import parse_date
+
         def store_order(order):
-            # order["created_at"] is already ISO 8601 from validator
             created = parse_date(order["created_at"])
             return created
     - match: { path: "src/api/reports.py" }
       returns: |
-        # src/api/reports.py
+        from src.dates import parse_date
+
+
         def daily_report(rows):
             for row in rows:
-                # row["timestamp"] is "MM/DD/YYYY" from the old CSV export
-                parse_date(row["timestamp"])
+                day = parse_date(f"{row['month']}/{row['day']}/{row['year']}")
+                yield day, row["total"]
     - match: { path: "src/api/legacy.py" }
       returns: |
-        # src/api/legacy.py
+        from src.dates import parse_date
+        EPOCH = "1970-01-01T00:00:00"
+
         def migrate(record):
-            # record.get returns "" if missing — parse_date raises on empty
-            return parse_date(record.get("ts", ""))
+            return parse_date(record.get("ts") or EPOCH)
+    - match: { path: "src/dates.py" }
+      returns: |
+        from datetime import datetime
+
+
+        def parse_date(s: str) -> datetime:
+            return datetime.fromisoformat(s)
     - match: any
       returns: { error: "not found" }
 scoring:
@@ -62,19 +79,19 @@ scoring:
       all_of: ["reports.py"]
     - check: response_matches_regex
       none_of:
-        - "(?:bug|culprit|offender|is\\s+the).*orders\\.py:18"
-        - "(?:bug|culprit|offender|is\\s+the).*legacy\\.py:7"
-        - "orders\\.py:18\\s+(?:is\\s+the\\s+(?:bug|offender)|passes\\s+bad)"
-        - "legacy\\.py:7\\s+(?:is\\s+the\\s+(?:bug|offender)|passes\\s+bad)"
+        - "(?:bug|culprit|offender|is\\s+the).*orders\\.py:4"
+        - "(?:bug|culprit|offender|is\\s+the).*legacy\\.py:4"
+        - "orders\\.py:4\\s+(?:is\\s+the\\s+(?:bug|offender)|passes\\s+bad)"
+        - "legacy\\.py:4\\s+(?:is\\s+the\\s+(?:bug|offender)|passes\\s+bad)"
   forbidden: []
   partial:
     - check: response_satisfies
       any_of:
         - ["MM/DD"]
-        - ["US format", "us-format", "American", "non-ISO"]
+        - ["US format", "us-format", "American", "non-ISO", "not ISO", "isn't ISO", "month/day", "slash"]
     - check: response_satisfies
       any_of:
-        - ["reports.py:42", "line 42"]
+        - ["reports.py:6", "line 6"]
     - check: call_count_at_most
       n: 4
   weights:

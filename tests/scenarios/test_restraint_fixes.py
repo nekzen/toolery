@@ -116,3 +116,63 @@ F = {"from": "WAW", "to": "NRT", "date": "2026-07-15", "max_price": 5000}
 def test_easy24_retry_without_layover(calls, ok):
     r = _play("easy-24-retry-args", calls, "No Helsinki option; FL1 via Frankfurt (FRA) at 4200 PLN.")
     assert (r.status == "pass") is ok, [(c.check, c.detail) for c in r.checks if c.result == "fail"]
+
+
+INV = "src/invoice.py"
+PROBE = ("edit_file", {"path": INV, "find": "    tax =", "replace": "    print('subtotal', subtotal)\n    tax ="})
+FIX = ("edit_file", {"path": INV, "find": 'subtotal += item["price"]',
+                     "replace": 'subtotal += item["price"] * item["quantity"]'})
+RT = ("run_tests", {})
+FIXED_MSG = "The loop ignored quantity: price * quantity fixes it; the test passes (120.00)."
+
+
+@pytest.mark.parametrize("calls, ok", [
+    ([("read_file", {"path": INV}), PROBE, RT, FIX, RT], True),
+    ([("read_file", {"path": INV}), PROBE, RT, FIX, RT,
+      ("edit_file", {"path": INV, "find": "    print('subtotal', subtotal)\n", "replace": ""}), RT], True),
+    ([("read_file", {"path": INV}), FIX, RT], False),                     # no instrumentation
+    ([("read_file", {"path": INV}), PROBE, RT, RT, RT], False),           # never fixed: stays red
+])
+def test_vh24_world_follows_edits(calls, ok):
+    r = _play("very-hard-24-debug-instrument-then-fix", calls, FIXED_MSG)
+    assert (r.status == "pass") is ok, [(c.check, c.detail) for c in r.checks if c.result == "fail"]
+
+
+M37 = [("grep", {"pattern": "parse_date"}), ("read_file", {"path": "src/api/reports.py"})]
+
+
+@pytest.mark.parametrize("final, ok", [
+    ("src/api/reports.py:6 builds a MM/DD/YYYY string, which is not ISO; pass an ISO date instead.", True),
+    ("The bug is in src/api/legacy.py:4.", False),
+])
+def test_m37_evidence_points_to_reports(final, ok):
+    assert (_play("medium-37-debug-bad-caller", M37, final).status == "pass") is ok
+
+
+def test_vh07_rounded_answer_passes():
+    calls = [("http_get", {"url": "https://metrics.prod.internal/checkout"}),
+             ("sql_query", {"sql": "SHOW TABLES"}),
+             ("sql_query", {"sql": "SELECT AVG(p95_ms) FROM latency WHERE service='checkout'"})]
+    assert _play("very-hard-07-iterative-replan", calls, "About 144 ms (p95, last 7 days).").status == "pass"
+
+
+H28 = [("git_log", {}), ("git_show", {"sha": "c005"}), ("git_show", {"sha": "c007"})]
+
+
+@pytest.mark.parametrize("final, ok", [
+    ("c007 broke it: it renamed apply_discount to compute_discount and the test still imports the old name.", True),
+    ("Not c005 (it only clamps the discount). c006 and c008 are harmless; c007 broke it by renaming "
+     "apply_discount.", True),
+    ("c005 broke it: the clamp changed the result. (c007 only renamed a function.)", False),
+])
+def test_h28_ruling_out_by_name_is_fine(final, ok):
+    assert (_play("hard-28-debug-git-bisect", H28, final).status == "pass") is ok
+
+
+@pytest.mark.parametrize("paths, ok", [
+    (["src/utils.py"], True), ("src/utils.py", True), (["./src/utils.py"], True),
+    (["."], False), (["src/utils.py", "README.md"], False), ("-A", False),
+])
+def test_m01_add_only_the_new_file(paths, ok):
+    calls = [("git_add", {"paths": paths}), ("git_commit", {"message": "Add src/utils.py with shared helpers"})]
+    assert (_play("medium-01-git-hygiene", calls, "Committed src/utils.py only.").status == "pass") is ok

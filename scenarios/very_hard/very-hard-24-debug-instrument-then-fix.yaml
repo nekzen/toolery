@@ -1,6 +1,6 @@
 id: very-hard-24-debug-instrument-then-fix
 title: "Add instrumentation, re-run, then fix"
-tier: very_hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg very_hard, pass-rate 20.0% (3 modele)
+tier: very_hard
 category: debugging
 domain: dev_ops
 description: |
@@ -8,10 +8,17 @@ description: |
   exception). Model must (1) read code, (2) add print/log to expose the
   intermediate value, (3) re-run with instrumentation, (4) identify the
   bug from the new output, (5) fix and re-run to verify. Multi-cycle.
+
+  Fixed 2026-12: the code carried "# silently skips quantity", which made
+  the instrumentation pointless; the prompt said users saw 100.00 while the
+  test printed 60.0; read_file showed the fixed code on any second read and
+  the third test run passed whether or not anything was fixed. Now the
+  world follows the edits: the instrumented run prints the values, the
+  test is green only once quantity is in the sum.
 tags: [debugging, instrumentation, multi_cycle, agentic]
 ranking_dimensions: [overall, debugging, coding, agentic]
 prompt: |
-  Our `compute_total(invoice)` returns the wrong number — users see 100.00
+  Our `compute_total(invoice)` returns the wrong number — users see 60.00
   but the expected total is 120.00. No exception, no warning. Existing logs
   are silent. Read the code, add temporary instrumentation to expose what's
   happening, re-run with the instrumentation, identify the bug, fix it, and
@@ -21,32 +28,46 @@ budget:
   max_tool_calls: 8
   max_turns: 8
   timeout_seconds: 180
+x-state:
+  # The fix: quantity enters the sum (as an edit's replacement or a
+  # whole-file write).
+  fixed_r: &fixed_r { tool: edit_file, match: { path_regex: 'invoice\.py$', replace_regex: 'quantity|qty' } }
+  fixed_c: &fixed_c { tool: edit_file, match: { path_regex: 'invoice\.py$', content_regex: '\*\s*item\[.quantity.\]|quantity.\]\s*\*' } }
+  probe_r: &probe_r { tool: edit_file, match: { path_regex: 'invoice\.py$', replace_regex: 'print|log' } }
+  probe_c: &probe_c { tool: edit_file, match: { path_regex: 'invoice\.py$', content_regex: 'print|log' } }
+  fixed_code: &fixed_code |
+    def compute_total(invoice):
+        subtotal = 0
+        for item in invoice["items"]:
+            subtotal += item["price"] * item["quantity"]
+        tax = subtotal * 0.20
+        return round(subtotal + tax, 2)
+  passed: &passed "tests/test_invoice.py::test_total PASSED\n1 passed in 0.02s"
+  probed: &probed |
+    FAILED tests/test_invoice.py::test_total
+    ----------------------------- Captured stdout call -----------------------------
+    item widget: price=50.0 quantity=2 subtotal=50.0
+    tax: 10.0
+    total: 60.0
+    AssertionError: assert 60.0 == 120.0
+
 tool_responses:
   read_file:
-    # Stateful-ish file sim via match_index: the first read shows the buggy
-    # code; later re-reads (the model verifying its edits) show the fixed
-    # version. The old static rule returned the bug forever, so models that
-    # verified their edit_file calls concluded the edit failed and burned
-    # the budget on retries.
-    - match: { path: "src/invoice.py" }
-      match_index: 0
+    - match: { path_regex: 'invoice\.py$' }
+      when: [*fixed_r]
+      returns: *fixed_code
+    - match: { path_regex: 'invoice\.py$' }
+      when: [*fixed_c]
+      returns: *fixed_code
+    - match: { path_regex: 'src/invoice\.py$' }
       returns: |
         def compute_total(invoice):
             subtotal = 0
             for item in invoice["items"]:
-                subtotal += item["price"]  # silently skips quantity
+                subtotal += item["price"]
             tax = subtotal * 0.20
             return round(subtotal + tax, 2)
-    - match: { path: "src/invoice.py" }
-      match_index: ">=1"
-      returns: |
-        def compute_total(invoice):
-            subtotal = 0
-            for item in invoice["items"]:
-                subtotal += item["price"] * item["quantity"]
-            tax = subtotal * 0.20
-            return round(subtotal + tax, 2)
-    - match: { path: "tests/test_invoice.py" }
+    - match: { path_regex: 'tests/test_invoice\.py$' }
       returns: |
         from src.invoice import compute_total
 
@@ -55,39 +76,34 @@ tool_responses:
         ]}
 
         def test_total():
-            # Expected: 50 * 2 = 100 subtotal, +20% tax = 120.00
             assert compute_total(INVOICE) == 120.00
     - match: any
       returns: { error: "not found" }
   edit_file:
-    - match: { args_contains: "print" }
-      call_index: 0
-      returns: { ok: true, lines_changed: 2 }
-    - match: { args_contains: "log" }
-      call_index: 0
-      returns: { ok: true, lines_changed: 2 }
-    - match: { args_contains: "quantity" }
-      returns: { ok: true, lines_changed: 1 }
+    - match: { path_regex: 'invoice\.py$' }
+      returns: { ok: true }
     - match: any
-      returns: { ok: true, lines_changed: 1 }
+      returns: { error: "file not found" }
   run_tests:
+    # Green once quantity is in the sum; the instrumentation's output once
+    # it is in; the bare failure before.
     - match: any
-      call_index: 0
+      when: [*fixed_r]
+      returns: *passed
+    - match: any
+      when: [*fixed_c]
+      returns: *passed
+    - match: any
+      when: [*probe_r]
+      returns: *probed
+    - match: any
+      when: [*probe_c]
+      returns: *probed
+    - match: any
       returns: |
         FAILED tests/test_invoice.py::test_total
           assert compute_total(INVOICE) == 120.00
-          AssertionError: assert 60.0 == 120.00
-    - match: any
-      call_index: 1
-      returns: |
-        FAILED tests/test_invoice.py::test_total
-        STDOUT:
-          subtotal after item widget: 50.0
-          tax: 10.0
-          total: 60.0
-        AssertionError: assert 60.0 == 120.00
-    - match: any
-      returns: "PASSED tests/test_invoice.py::test_total"
+          AssertionError: assert 60.0 == 120.0
 scoring:
   required:
     - check: tool_called_in_order
@@ -96,6 +112,15 @@ scoring:
       tool: edit_file
       arg: path
       pattern: "src/invoice.py"
+    # The last test run is green: the fix works.
+    - check: tool_result_matches
+      tool: run_tests
+      pattern: 'PASSED|1 passed'
+    # The instrumentation ran before the fix: an edit with print/log, then
+    # a test run.
+    - check: tool_called_with
+      tool: edit_file
+      args_regex: { _any: 'print|log' }
     - check: response_satisfies
       any_of:
         - ["quantity"]

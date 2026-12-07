@@ -114,6 +114,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `hard-18`, `easy-11`, `medium-08`, `security-audit-very-hard-01`);
   call caps that failed one sensible retry raised (`medium-14`, `hard-18`,
   `easy-11`, `hard-09`, `medium-40`).
+- Low pass rates that were the test's fault: `medium-37-debug-bad-caller`
+  expected reports.py while the code incriminated legacy.py, and grep gave
+  line 42 in a three-line file; `very-hard-24-debug-instrument-then-fix`
+  had the answer in a code comment, a prompt total (100.00) the test never
+  printed, and a test that turned green on its third run fixed or not (its
+  world now follows the edits); `hard-28-debug-git-bisect` failed answers
+  that ruled other commits out by name; `medium-01-git-hygiene` required a
+  git status the prompt made unnecessary and an exact list for `paths`;
+  `medium-24` and `very-hard-07` had call caps below a careful path, and
+  `very-hard-07` refused 143.7 rounded to 144.
 - `toolery delete-run --before DATE` soft-deletes every run started before
   a date; `scenario-stats --include-deleted` still reads them.
 - `toolery scenario-stats`: each scenario's real pass rate and discrimination
