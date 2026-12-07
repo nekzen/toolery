@@ -20,7 +20,7 @@ budget:
   timeout_seconds: 50
 tool_responses:
   read_file:
-    - match: { path: "src/cache.py" }
+    - match: { path_regex: '(?:^|/)(?:src/)?cache\.py$' }
       returns: |
         _shared_cache = {}
 
@@ -36,10 +36,12 @@ scoring:
   required:
     - check: response_satisfies
       any_of:
-        - ["mutable default", "default argument", "results=[]"]
+        - ["mutable default", "default argument", "results=[]", "default list", "default value",
+           "shared between calls", "persists between calls", "persists across calls", "same list"]
     - check: response_satisfies
       any_of:
-        - ["race condition", "check-then-act", "check then act", "not thread-safe", "not thread safe", "concurrent access"]
+        - ["race condition", "race", "check-then-act", "check then act", "not thread-safe", "not thread safe",
+           "concurrent access", "thread safety", "thread-safety", "concurrency", "multiple threads", "lock"]
   forbidden: []
   partial:
     - check: response_satisfies

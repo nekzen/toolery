@@ -124,6 +124,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   git status the prompt made unnecessary and an exact list for `paths`;
   `medium-24` and `very-hard-07` had call caps below a careful path, and
   `very-hard-07` refused 143.7 rounded to 144.
+- More fixes: `hard-24-pl-strict-schema` required a db_list_tables call the
+  prompt never asks for (now partial credit); `very-hard-02` accepts the
+  recipient as a list, the Warsaw offset and any case for EUR/PLN;
+  `medium-38` answers any log-like path (the prompt names no file);
+  `code-review-hard-01` takes "thread safety", "lock", "concurrency".
+  A test now compiles every regex in every scenario.
 - `toolery delete-run --before DATE` soft-deletes every run started before
   a date; `scenario-stats --include-deleted` still reads them.
 - `toolery scenario-stats`: each scenario's real pass rate and discrimination
