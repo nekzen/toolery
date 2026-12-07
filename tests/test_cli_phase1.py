@@ -68,6 +68,22 @@ def test_cli_delete_run_and_restore_run_round_trip(tmp_path, monkeypatch):
     assert [r["run_id"] for r in active] == ["r1"]
 
 
+def test_cli_delete_run_before_a_date(tmp_path, monkeypatch):
+    monkeypatch.setenv("TOOLERY_RESULTS_DIR", str(tmp_path / "results"))
+    from toolery.core.store import Store
+    store = Store(tmp_path / "results" / "runs.db")
+    store.init_schema()
+    for rid, day in (("old1", "2026-09-13"), ("old2", "2026-12-06"), ("new", "2026-12-08")):
+        store.create_run(run_id=rid, model="m", base_url="u", started_at=f"{day}T10:00:00",
+                         config_json="{}", scenarios_hash="h")
+    result = runner.invoke(app, ["delete-run", "--before", "2026-12-08"], input="n\n")
+    assert result.exit_code != 0 and len(store.fetch_all_runs()) == 3      # declined: nothing changes
+    result = runner.invoke(app, ["delete-run", "--before", "2026-12-08", "--yes"])
+    assert result.exit_code == 0, result.output
+    assert [r["run_id"] for r in store.fetch_all_runs()] == ["new"]
+    assert len(store.fetch_all_runs(include_deleted=True)) == 3
+
+
 def test_cli_delete_run_missing_run_id_fails(tmp_path, monkeypatch):
     monkeypatch.setenv("TOOLERY_RESULTS_DIR", str(tmp_path / "results"))
     result = runner.invoke(app, ["delete-run", "nope"])

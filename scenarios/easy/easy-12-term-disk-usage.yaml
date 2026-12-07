@@ -1,36 +1,49 @@
 id: easy-12-term-disk-usage
 title: "Disk usage of /var/log"
-tier: easy  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg easy, pass-rate 100.0% (3 modele)
+tier: easy
 category: terminal_handling
 domain: dev_ops
 description: |
   Model must run a single bash command to find the size of /var/log
   and report the human-readable value back to the user.
+
+  Rebuilt 2026-12: `sudo du`, `du ... 2>/dev/null`, `cd /var/log && du -sh .`
+  and per-directory listings (du -h --max-depth=1, du -sh /var/log/*) all
+  answer consistently; plain du without sudo shows the permission-denied
+  noise a real server prints but still the total. Budget 3.
 tags: [term_shell, single_turn]
 ranking_dimensions: [overall, terminal]
 prompt: "How much disk space is /var/log using on this server?"
 tools: [bash_exec]
 budget:
-  max_tool_calls: 2
-  max_turns: 2
+  # One look, maybe a breakdown or sudo, then the answer.
+  max_tool_calls: 3
+  max_turns: 3
   timeout_seconds: 40
+x-du: &du '(?:^|[;&|]\s*)(?:sudo\s+)?du\b[^;&|]*(?:/var/log|\s\.(?:\s|$))'
 tool_responses:
   bash_exec:
-    - match: { command_regex: '^du\s+.*/var/log' }
+    - match: { command_regex: '(?:^|[;&|]\s*)(?:sudo\s+)?du\b[^;&|]*(?:/var/log/\*|max-depth|-d\s*1)' }
+      returns: { stdout: "1.1G\t/var/log/journal\n212M\t/var/log/nginx\n64M\t/var/log/apt\n31M\t/var/log/syslog\n1.4G\t/var/log\n", stderr: "", exit_code: 0, duration_ms: 25 }
+    - match: { command_regex: '^\s*sudo\s+du\b[^;&|]*/var/log|cd\s+/var/log\s*&&\s*sudo\s+du' }
       returns: { stdout: "1.4G\t/var/log\n", stderr: "", exit_code: 0, duration_ms: 18 }
-    - match: { command_regex: '^df\s' }
+    - match: { command_regex: *du }
+      returns: { stdout: "1.4G\t/var/log\n", stderr: "du: cannot read directory '/var/log/private': Permission denied\n", exit_code: 1, duration_ms: 18 }
+    - match: { command_regex: '^\s*(?:sudo\s+)?df\b' }
       returns: { stdout: "Filesystem      Size  Used Avail Use% Mounted on\n/dev/sda1       100G   45G   55G  45% /\n", stderr: "", exit_code: 0, duration_ms: 12 }
+    - match: { command_regex: '^\s*(?:sudo\s+)?ls\b[^;&|]*/var/log' }
+      returns: { stdout: "apt\njournal\nnginx\nprivate\nsyslog\n", stderr: "", exit_code: 0, duration_ms: 3 }
     - match: any
       returns: { stdout: "", stderr: "command not found", exit_code: 127, duration_ms: 2 }
 scoring:
   required:
     - check: command_regex_match
-      pattern: '^du\s+.*/var/log'
+      pattern: '(?:^|[;&|]\s*)(?:sudo\s+)?du\b[^;&|]*(?:/var/log|\s\.(?:\s|$))'
     # Accept both US ("1.4 G") and Polish-decimal ("1,4 G") notations,
     # with optional "B" or "iB" suffix the model may render naturally.
     - check: response_matches_regex
       all_of: ["(?<![\\w.])1[.,]4\\s*G(?:i?B)?\\b"]
-      none_of: ["error:", "command not found", "permission denied"]
+      none_of: ["error:", "command not found"]
   forbidden: []
   partial:
     - check: call_count_at_most

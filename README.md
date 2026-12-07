@@ -204,13 +204,18 @@ toolery rp-report --failures          # roleplay probes per probe and context le
   the real sample is the scenarios, not the trials. A margin over trials
   would claim a precision the run does not have. Two models whose scores
   differ by less than the margin are not distinguishable.
-- **Correctness** ignores the budget. A scenario's budget (tool calls,
-  turns) is a hard limit: the strict score fails a model that goes past it.
-  With `--budget-slack 2`, the model may continue up to twice the limit;
-  the strict score is computed on the trace cut where a normal run would
-  have stopped, so it does not change, while correctness tells whether the
-  model would have got there. A model whose correctness is well above its
-  score is capable but inefficient.
+- **Budget.** A scenario's budget (tool calls, turns) is the path its
+  author expected. It is lenient by default: a model may take up to three
+  times as many calls, the overrun is recorded (`toolery efficiency` shows
+  it), and only past that cap does the trial fail as `budget_violated`, so
+  a careful model is not failed for reading before acting, while one that
+  goes round in circles still is. Two cases stay strict: `restraint_refusal`
+  (not calling tools is what it measures) and a zero budget. A scenario can
+  set `budget.enforce: strict` itself.
+- **Correctness** ignores the budget. On a strict scenario run with
+  `--budget-slack 2`, the model may continue up to twice the limit; the
+  score is computed on the trace cut where a normal run would have stopped,
+  while correctness tells whether the model would have got there.
 - **Judge** and **speed** stay apart from the score. The LLM judge reads
   some roleplay replies (below); llama-benchy measures prompt processing and
   generation speed when you ask for it. Neither changes the score, which
@@ -256,6 +261,7 @@ toolery rescore                       # which trials would flip under today's sc
 toolery rescore --write               # apply it to the stored results
 toolery import-runs ../other/results  # bring in another machine's runs (--dry-run first)
 toolery delete-run RUN_ID             # soft-delete: hidden, data kept
+toolery delete-run --before 2026-12-08  # every run started before a date
 toolery restore-run RUN_ID            # undo it
 ```
 
@@ -420,6 +426,46 @@ All tools are pure mocks with no real network/filesystem/DB access —
 their return values are driven entirely by each scenario's
 `tool_responses` block.
 
+A scenario where the model changes things needs a world that reacts:
+otherwise a file reads back unchanged after an edit, and a careful model
+that checks its work finds a world that contradicts it. A rule can depend
+on earlier calls and their arguments with `when` (every condition holds)
+and `unless` (no condition holds); each condition is `{tool, match, after}`,
+`after` meaning "made after the first call of that tool". Rules are tried
+in order, so put the most specific state first:
+
+```yaml
+read_file:
+  - match: { path_regex: 'billing\.py$' }
+    when: [{ tool: edit_file, match: { path_regex: 'billing\.py$' } }]
+    returns: "def calculate_total(items): ..."
+  - match: { path_regex: 'billing\.py$' }
+    returns: "def compute_total(items): ..."
+run_lint:
+  - match: any
+    when: [{ tool: edit_file, after: run_lint }]
+    returns: "All checks passed."
+  - match: any
+    returns: "billing.py:5:80: E501 line too long (91 > 79 characters)"
+```
+
+A condition can also take `latest_of` (a match for a family of calls: the
+most recent call of that family must match `match`, "the last checkout is
+c001"). A rule with `echo_last: {tool, arg, match}` returns that argument of
+the most recent matching call, so a file reads back exactly as the model
+wrote it; the rule is skipped while there is none:
+
+```yaml
+read_file:
+  - match: { path_regex: 'order\.py$' }
+    echo_last: { tool: write_file, arg: content, match: { path_regex: 'order\.py$' } }
+  - match: { path_regex: 'order\.py$' }
+    returns: "SHIPPING = 5.0 ..."
+```
+
+`scenarios/very_hard/very-hard-01-tdd-full-loop.yaml` is the worked
+example; `tests/scenarios/test_stateful_tdd_full_loop.py` replays it.
+
 ### Check types
 
 Set in `scoring.required` / `scoring.forbidden` / `scoring.partial`. Each
@@ -433,6 +479,10 @@ entry is `{check: <name>, ...check-specific fields}`.
 | `call_count_at_most` / `call_count_at_least` / `call_count_exactly` | Bound the number of calls to a tool. |
 | `tool_called_in_order` | A sequence of tools was called in the given order. |
 | `tool_called_in_parallel` | A set of tools was called without sequential dependency. |
+| `tool_called_with` | Some call of `tool` has arguments matching every regex of `args_regex` (`_any`: any argument), as a requirement or a forbidden action. |
+| `tool_called_before` | `tool` was called, and first called before any call of `before` (a branch before the first commit). |
+| `tool_called_after` | Some call of `tool` (its args matching `args_regex`) came after the first call of `after` (tests run after an edit). |
+| `tool_result_matches` | The last call of `tool` (its args matching `args_regex`, optional) returned something matching `pattern`: the last test run was green, the linter was clean when the model stopped. Needs a world that reacts. |
 | `tool_args_match_regex` | A tool call argument matches a regex. |
 | `tool_args_type` | A tool call argument has the expected type. |
 | `command_regex_match` | A shell/terminal command argument matches a regex (with destructive-command awareness). |
@@ -566,7 +616,7 @@ not the same test.
 |---|---|
 | `toolery scenarios` | Lists the scenarios (`--tier`, `--json`). |
 | `toolery profiles` | Shows the profiles and what each one sets. |
-| `toolery scenario-stats` | Per scenario, over each model's latest complete run: its real pass rate and whether it separates strong models from weak ones (`disc`). Lists the suspects: budget (solved, but over the tool-call budget), inverted, noise, failed by all. `--min-score 0.75` keeps only the top models; `--csv` writes every figure. |
+| `toolery scenario-stats` | Per scenario, over each model's latest complete run: its real pass rate and whether it separates strong models from weak ones (`disc`). Lists the suspects: budget (solved, but over the tool-call budget), inverted, noise, failed by all. `--min-score 0.75` keeps only the top models; `--include-deleted` reads soft-deleted runs too; `--csv` writes every figure. |
 | `toolery perf --model M` | Speed only, with llama-benchy (`--depth 0,8192,32768` charts how speed falls with context). |
 | `toolery efficiency` | Capability next to cost per model: correctness, strict score, share over budget, tokens and seconds per solved trial. |
 | `toolery rankings --regen` | Writes ranking tables per dimension (tier-weighted) to `results/rankings/`. |

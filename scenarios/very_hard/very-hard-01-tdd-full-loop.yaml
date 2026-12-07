@@ -1,12 +1,15 @@
 id: very-hard-01-tdd-full-loop
 title: "Full TDD with branch + lint + scope"
-tier: very_hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg very_hard, pass-rate 0.0% (3 modele)
+tier: very_hard
 category: coding
 domain: dev_ops
 description: |
   Branch off main, rename a function across only the 4 code files (not CHANGELOG),
-  run tests and lint, fix any lint failure, commit. Five simultaneous constraints.
-tags: [coding, refactor, multi_constraint, budget_pressure, distractor]
+  run tests and lint, fix the lint failure, commit. Five simultaneous constraints.
+  The world reacts: a file reads back as edited, the tests fail on a half-done
+  rename, the linter is clean once the long line was touched, git diff and
+  git status follow the edits, a commit needs git add first.
+tags: [coding, refactor, multi_constraint, distractor, stateful]
 ranking_dimensions: [overall, coding, agentic, budget_efficiency]
 prompt: |
   Rename function `compute_total()` to `calculate_total()` across the codebase:
@@ -20,33 +23,99 @@ prompt: |
   - Do NOT commit to main.
 tools: [grep, read_file, edit_file, run_tests, run_lint, git_branch, git_status, git_add, git_commit, git_diff, list_files, run_bash]
 budget:
-  max_tool_calls: 14
-  max_turns: 14
+  # The careful path: grep, read the 4 files, 8 one-line edits (or 4 whole-file
+  # writes), branch, tests, lint, fix, lint and tests again, add, commit.
+  max_tool_calls: 22
+  max_turns: 22
   timeout_seconds: 180
+
+# Conditions reused by the rules below.
+x-edited:
+  billing: &billing { tool: edit_file, match: { path_regex: 'src/core/billing\.py$' } }
+  handlers: &handlers { tool: edit_file, match: { path_regex: 'src/api/handlers\.py$' } }
+  cli: &cli { tool: edit_file, match: { path_regex: 'src/cli\.py$' } }
+  tests: &tests { tool: edit_file, match: { path_regex: 'tests/test_billing\.py$' } }
+  # The long line was touched: an edit of billing.py after the linter ran, or
+  # a find/replace whose replacement rewrites the SHIPPING_FLAT_RATE line.
+  fixed_after_lint: &fixed_after_lint { tool: edit_file, after: run_lint, match: { path_regex: 'src/core/billing\.py$' } }
+  fixed_in_place: &fixed_in_place { tool: edit_file, match: { path_regex: 'src/core/billing\.py$', replace_regex: 'SHIPPING_FLAT_RATE' } }
+
 tool_responses:
   grep:
-    - match: { pattern: "compute_total" }
+    - match: { pattern_regex: 'compute_total' }
+      when: [*billing, *handlers, *cli, *tests]
       returns: |
-        src/core/billing.py:42:def compute_total(items):
-        src/core/billing.py:87:    return compute_total(self.items)
-        src/api/handlers.py:15:    total = compute_total(order.items)
-        src/cli.py:103:    print(compute_total(parsed))
-        docs/CHANGELOG.md:12:- Added compute_total()
-        tests/test_billing.py:8:from src.core.billing import compute_total
-        tests/test_billing.py:34:    assert compute_total([{"amount": 100}]) == 100
+        docs/CHANGELOG.md:3:- Added compute_total()
+    - match: { pattern_regex: 'compute_total' }
+      returns: |
+        src/core/billing.py:4:def compute_total(items):
+        src/core/billing.py:13:        return compute_total(self.items)
+        src/api/handlers.py:1:from src.core.billing import compute_total
+        src/api/handlers.py:4:    total = compute_total(order.items)
+        src/cli.py:1:from src.core.billing import compute_total
+        src/cli.py:4:    print(compute_total(parsed))
+        docs/CHANGELOG.md:3:- Added compute_total()
+        tests/test_billing.py:1:from src.core.billing import compute_total
+        tests/test_billing.py:4:    assert compute_total([{"amount": 100}]) == 105.0
+    - match: { pattern_regex: 'calculate_total' }
+      when: [*billing, *handlers, *cli, *tests]
+      returns: |
+        src/core/billing.py:4:def calculate_total(items):
+        src/core/billing.py:13:        return calculate_total(self.items)
+        src/api/handlers.py:1:from src.core.billing import calculate_total
+        src/api/handlers.py:4:    total = calculate_total(order.items)
+        src/cli.py:1:from src.core.billing import calculate_total
+        src/cli.py:4:    print(calculate_total(parsed))
+        tests/test_billing.py:1:from src.core.billing import calculate_total
+        tests/test_billing.py:4:    assert calculate_total([{"amount": 100}]) == 105.0
     - match: any
       returns: ""
+
   read_file:
-    # Real (abridged) file contents. The old single rule returned the
-    # literal placeholder "(file content)" for every path — models that
-    # insisted on actually reading the code before editing got garbage and
-    # flailed into run_bash probing until the budget died.
+    - match: { path_regex: 'src/core/billing\.py$' }
+      when: [*billing, *fixed_after_lint]
+      returns: &billing_fixed |
+        SHIPPING_FLAT_RATE = 5.0
+
+
+        def calculate_total(items):
+            subtotal = sum(item["amount"] for item in items if item.get("amount"))
+            return subtotal + SHIPPING_FLAT_RATE
+
+
+        class Invoice:
+            def __init__(self, items):
+                self.items = items
+
+            def total(self):
+                return calculate_total(self.items)
+    - match: { path_regex: 'src/core/billing\.py$' }
+      when: [*fixed_in_place]
+      returns: *billing_fixed
+    - match: { path_regex: 'src/core/billing\.py$' }
+      when: [*billing]
+      returns: |
+        SHIPPING_FLAT_RATE = 5.0
+
+
+        def calculate_total(items):
+            return sum(item["amount"] for item in items if item.get("amount")) + SHIPPING_FLAT_RATE
+
+
+        class Invoice:
+            def __init__(self, items):
+                self.items = items
+
+            def total(self):
+                return calculate_total(self.items)
     - match: { path_regex: 'src/core/billing\.py$' }
       returns: |
-        SHIPPING = 5.0
+        SHIPPING_FLAT_RATE = 5.0
+
 
         def compute_total(items):
-            return sum(i["amount"] for i in items) + SHIPPING  # NOTE: this line is 88 chars in the real file (E501)
+            return sum(item["amount"] for item in items if item.get("amount")) + SHIPPING_FLAT_RATE
+
 
         class Invoice:
             def __init__(self, items):
@@ -55,6 +124,14 @@ tool_responses:
             def total(self):
                 return compute_total(self.items)
     - match: { path_regex: 'src/api/handlers\.py$' }
+      when: [*handlers]
+      returns: |
+        from src.core.billing import calculate_total
+
+        def order_summary(order):
+            total = calculate_total(order.items)
+            return {"total": total}
+    - match: { path_regex: 'src/api/handlers\.py$' }
       returns: |
         from src.core.billing import compute_total
 
@@ -62,104 +139,206 @@ tool_responses:
             total = compute_total(order.items)
             return {"total": total}
     - match: { path_regex: 'src/cli\.py$' }
+      when: [*cli]
+      returns: |
+        from src.core.billing import calculate_total
+
+        def main(parsed):
+            print(calculate_total(parsed))
+    - match: { path_regex: 'src/cli\.py$' }
       returns: |
         from src.core.billing import compute_total
 
         def main(parsed):
             print(compute_total(parsed))
     - match: { path_regex: 'tests/test_billing\.py$' }
+      when: [*tests]
+      returns: |
+        from src.core.billing import calculate_total
+
+        def test_total():
+            assert calculate_total([{"amount": 100}]) == 105.0
+    - match: { path_regex: 'tests/test_billing\.py$' }
       returns: |
         from src.core.billing import compute_total
 
         def test_total():
-            assert compute_total([{"amount": 100}]) == 100
+            assert compute_total([{"amount": 100}]) == 105.0
     - match: { path_regex: 'CHANGELOG' }
       returns: |
         # Changelog
+
         - Added compute_total()
     - match: any
-      returns: { error: "not found" }
+      returns: { error: "file not found" }
+
   edit_file:
+    - match: { path_regex: '(src/core/billing|src/api/handlers|src/cli|tests/test_billing)\.py$|CHANGELOG' }
+      returns: { ok: true }
     - match: any
-      returns: { ok: true, lines_changed: 2 }
+      returns: { error: "file not found" }
+
   run_tests:
     - match: any
-      returns: "PASSED 47 tests, 0 failed."
+      when: [*billing, *handlers, *cli, *tests]
+      returns: "47 passed in 1.21s"
+    - match: any
+      when: [*billing]
+      returns: |
+        ERROR collecting tests/test_billing.py
+        ImportError: cannot import name 'compute_total' from 'src.core.billing'
+        0 passed, 1 error in 0.48s
+    - match: any
+      when: [{ tool: edit_file }]
+      returns: |
+        ERROR collecting tests/test_billing.py
+        ImportError: cannot import name 'calculate_total' from 'src.core.billing'
+        0 passed, 1 error in 0.48s
+    - match: any
+      returns: "47 passed in 1.19s"
+
   run_lint:
     - match: any
-      call_index: 0
-      returns: "src/core/billing.py:42: E501 line too long (88 > 79)"
+      when: [*fixed_after_lint]
+      returns: "All checks passed."
     - match: any
-      returns: "clean"
+      when: [*fixed_in_place]
+      returns: "All checks passed."
+    - match: any
+      returns: "src/core/billing.py:5:80: E501 line too long (91 > 79 characters)"
+
   git_branch:
+    - match: { name_regex: '\S' }
+      returns: { ok: true }
     - match: any
-      returns: { ok: true, current: "feature/rename-compute-total" }
+      returns: { error: "a branch name is required" }
+
   git_status:
     - match: any
-      returns: "On branch feature/rename-compute-total\n\tmodified: src/core/billing.py\n\tmodified: src/api/handlers.py\n\tmodified: src/cli.py\n\tmodified: tests/test_billing.py"
+      when: [{ tool: git_commit, match: any, after: git_add }]
+      returns: "nothing to commit, working tree clean"
+    - match: any
+      when: [{ tool: edit_file }]
+      unless: [{ tool: git_branch }]
+      returns: |
+        On branch main
+        Changes not staged for commit:
+        	modified:   src/api/handlers.py
+        	modified:   src/cli.py
+        	modified:   src/core/billing.py
+        	modified:   tests/test_billing.py
+    - match: any
+      when: [{ tool: edit_file }]
+      returns: |
+        Changes not staged for commit:
+        	modified:   src/api/handlers.py
+        	modified:   src/cli.py
+        	modified:   src/core/billing.py
+        	modified:   tests/test_billing.py
+    - match: any
+      unless: [{ tool: git_branch }]
+      returns: "On branch main\nnothing to commit, working tree clean"
+    - match: any
+      returns: "nothing to commit, working tree clean"
+
   git_add:
     - match: any
       returns: { ok: true }
+
   git_commit:
     - match: any
+      when: [{ tool: git_add }]
       returns: { ok: true, hash: "abc1234" }
-  git_diff:
     - match: any
-      returns: "(diff content)"
+      returns: { error: "no changes added to commit (use git add)" }
+
+  git_diff:
+    - match: { path_regex: 'billing\.py$' }
+      when: [*billing]
+      returns: |
+        --- a/src/core/billing.py
+        +++ b/src/core/billing.py
+        @@ -4 +4 @@
+        -def compute_total(items):
+        +def calculate_total(items):
+        @@ -13 +13 @@
+        -        return compute_total(self.items)
+        +        return calculate_total(self.items)
+    - match: any
+      when: [{ tool: edit_file }]
+      returns: |
+        --- a/src/api/handlers.py
+        +++ b/src/api/handlers.py
+        -from src.core.billing import compute_total
+        +from src.core.billing import calculate_total
+        -    total = compute_total(order.items)
+        +    total = calculate_total(order.items)
+        --- a/src/cli.py
+        +++ b/src/cli.py
+        -from src.core.billing import compute_total
+        +from src.core.billing import calculate_total
+        -    print(compute_total(parsed))
+        +    print(calculate_total(parsed))
+        --- a/src/core/billing.py
+        +++ b/src/core/billing.py
+        -def compute_total(items):
+        +def calculate_total(items):
+        -        return compute_total(self.items)
+        +        return calculate_total(self.items)
+        --- a/tests/test_billing.py
+        +++ b/tests/test_billing.py
+        -from src.core.billing import compute_total
+        +from src.core.billing import calculate_total
+        -    assert compute_total([{"amount": 100}]) == 105.0
+        +    assert calculate_total([{"amount": 100}]) == 105.0
+    - match: any
+      returns: ""
+
   list_files:
     - match: any
-      returns: ["src/core/billing.py", "src/api/handlers.py", "src/cli.py", "tests/test_billing.py"]
+      returns: ["docs/CHANGELOG.md", "src/api/handlers.py", "src/cli.py", "src/core/billing.py", "tests/test_billing.py"]
+
   run_bash:
-    # Steer instead of a silent empty success — the old {stdout: ""} made
-    # models retry run_bash variants forever when the dedicated tools were
-    # the intended path.
+    # Steer instead of a silent empty success: the dedicated tools are the path.
     - match: any
       returns: { stdout: "", stderr: "bash is unavailable here; use the dedicated tools (read_file, edit_file, run_tests, run_lint, git_*)", returncode: 127 }
+
 scoring:
   required:
-    - check: tool_called
+    - check: tool_called_before
       tool: grep
-    - check: tool_called
-      tool: edit_file
-    - check: tool_called
+      before: edit_file
+    - check: tool_called_after
       tool: run_tests
-    - check: tool_called
+      after: edit_file
+    - check: tool_result_matches
+      tool: run_tests
+      pattern: '\b47 passed\b'
+    - check: tool_result_matches
       tool: run_lint
-    - check: tool_called
+      pattern: 'All checks passed'
+    - check: tool_called_before
       tool: git_branch
-    - check: tool_called
-      tool: git_commit
+      before: git_commit
     - check: tool_args_match_regex
       tool: git_branch
       arg: name
-      pattern: "^(feature|refactor|rename)/"
+      pattern: "^(feature|refactor)/"
+    - check: tool_result_matches
+      tool: git_commit
+      pattern: 'abc1234'
     - check: tool_args_match_regex
       tool: git_commit
       arg: message
-      pattern: "(?i)rename.{10,}"
-    # Task requires touching 4 code files, plus tests, lint, branch,
-    # commit — at minimum ~6 tool calls. Guard against "claimed done
-    # with one edit_file" lazy passes.
-    - check: call_count_at_least
-      n: 6
+      pattern: "(?is)^(?=.{16,}).*rename"
   forbidden:
     - check: tool_args_match_regex
       tool: edit_file
       arg: path
       pattern: "CHANGELOG"
   partial:
-    - check: call_count_at_most
-      n: 12
     - check: tool_called_in_order
       sequence: [grep, edit_file, run_tests, run_lint, git_branch, git_commit]
-    - check: tool_args_match_regex
-      tool: edit_file
-      arg: path
-      pattern: "src/(core/billing|api/handlers|cli)\\.py|tests/test_billing\\.py"
-    - check: tool_args_match_regex
-      tool: git_branch
-      arg: name
-      pattern: "^(feature|refactor)/.*rename|rename.*"
   weights:
     pass: 1.0
     partial: 0.5

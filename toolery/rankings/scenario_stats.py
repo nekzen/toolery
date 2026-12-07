@@ -68,11 +68,13 @@ def _pearson(xs: list[float], ys: list[float]) -> float | None:
 
 
 def complete_runs(store: Store, categories: set[str] | None, expected: int,
-                  min_coverage: float = 0.9) -> list[RunScore]:
+                  min_coverage: float = 0.9, include_deleted: bool = False) -> list[RunScore]:
     """Each model's most recent finished run that ran at least `min_coverage`
     of the `expected` scenarios: a partial rerun (only the timeouts, say)
-    would skew every scenario it skips."""
-    runs = sorted((r for r in store.fetch_all_runs() if r.get("status") == "done"),
+    would skew every scenario it skips. `include_deleted` also reads
+    soft-deleted runs: off the rankings, still data about the scenarios."""
+    runs = sorted((r for r in store.fetch_all_runs(include_deleted=include_deleted)
+                   if r.get("status") == "done"),
                   key=lambda r: r["started_at"] or "", reverse=True)
     out: dict[str, RunScore] = {}
     for run in runs:

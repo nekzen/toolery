@@ -32,7 +32,8 @@ def _scenario(max_calls: int = 1, max_turns: int = 2) -> Scenario:
         category=Category.TOOL_SELECTION, domain="generic", description="d",
         prompt="What's the weather in Warsaw?",
         tools=["get_weather"],
-        budget=Budget(max_tool_calls=max_calls, max_turns=max_turns, timeout_seconds=30),
+        budget=Budget(max_tool_calls=max_calls, max_turns=max_turns, timeout_seconds=30,
+                      enforce="strict"),   # the slack mechanism itself, on a strict scenario,
         tool_responses={"get_weather": [
             ToolResponseRule(match="any", returns={"temp_c": 7, "condition": "cloudy"}),
         ]},

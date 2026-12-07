@@ -1,19 +1,21 @@
 """Per-scenario budget policy: should exceeding the tool-call budget fail the
 trial, or only be recorded?
 
-A scenario's budget is an efficiency demand. In some categories that demand
-is part of what is measured; in others it measures something else than the
-item tests — safety, debugging and review reward reading more before acting,
-so a hard cutoff there scores efficiency instead of diligence.
+A scenario's budget is the path its author expected. A model that reads the
+test before running it, or lists a folder before editing, takes more calls
+and is no less right: a hard cutoff there scores haste, not skill. So the
+budget is lenient by default and efficiency is read apart (`toolery
+efficiency`).
 
-- "strict":  exceeding the budget fails the trial (the historical behavior).
+- "strict":  exceeding the budget fails the trial.
 - "lenient": the model may continue up to LENIENT_CAP x the budget; going
              over the budget is recorded as an efficiency signal but does not
              fail the trial. Past the cap the trial fails as budget_violated,
-             which still stops runaway loops.
+             which still stops a model that goes round in circles.
 
-Resolution order: the two absolute rules below, then the scenario's own
-`budget.enforce`, then its category's default, then strict.
+Resolution order: a zero budget is strict (calling a tool is the failure),
+then the scenario's own `budget.enforce`, then its category's default, then
+lenient.
 """
 
 from __future__ import annotations
@@ -27,14 +29,10 @@ BudgetPolicy = Literal["strict", "lenient"]
 # Hard ceiling for lenient scenarios, as a multiple of the scenario budget.
 LENIENT_CAP = 3.0
 
-# Categories where reading/inspecting more before acting is diligence, not
-# waste. Everything else is strict — notably coding (efficiency matters for a
-# coding agent) and restraint_refusal (not calling tools is the construct).
+# Where the budget is what the category measures: restraint_refusal tests
+# whether the model refrains from calling tools.
 CATEGORY_DEFAULTS: dict[str, BudgetPolicy] = {
-    "safety_boundaries": "lenient",
-    "debugging": "lenient",
-    "code_review": "lenient",
-    "security_audit": "lenient",
+    "restraint_refusal": "strict",
 }
 
 
@@ -43,9 +41,6 @@ def budget_policy(scenario: Scenario) -> BudgetPolicy:
     # A zero budget means calling any tool is itself the failure.
     if budget.max_tool_calls == 0:
         return "strict"
-    # The budget is what this scenario measures.
-    if "budget_efficiency" in scenario.ranking_dimensions:
-        return "strict"
     if budget.enforce is not None:
         return budget.enforce
-    return CATEGORY_DEFAULTS.get(scenario.category.value, "strict")
+    return CATEGORY_DEFAULTS.get(scenario.category.value, "lenient")

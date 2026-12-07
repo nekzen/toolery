@@ -47,6 +47,25 @@ class MockToolRuntime:
         self.scenario = scenario
         self._call_counters: dict[str, int] = {}             # for call_index (global per-tool)
         self._match_counters: dict[tuple[str, str], int] = {}  # for match_index (per rule-key)
+        self._history: list[tuple[str, dict]] = []           # earlier calls, for when/unless
+
+    def _holds(self, cond: dict) -> bool:
+        """A when/unless condition, against the calls before this one."""
+        start = 0
+        after = cond.get("after")
+        if after is not None:
+            first = next((i for i, (n, _) in enumerate(self._history) if n == after), None)
+            if first is None:
+                return False
+            start = first + 1
+        probe = ToolResponseRule(match=cond.get("match", "any"))
+        mine = [a for n, a in self._history[start:] if n == cond["tool"]]
+        if "latest_of" in cond:
+            # Among the calls that look like `latest_of` (say, any checkout),
+            # the most recent one must match: "HEAD is now at c001".
+            family = ToolResponseRule(match=cond["latest_of"])
+            mine = [a for a in mine if _args_match(family, a)][-1:]
+        return any(_args_match(probe, a) for a in mine)
 
     def respond(self, tool_name: str, args: dict[str, Any]) -> tuple[Any, str]:
         """Returns (result_value, result_kind: 'text'|'json'|'error')."""
@@ -89,7 +108,22 @@ class MockToolRuntime:
                 m_idx = m_indices[_rule_key(rule)]
                 if not _idx_satisfied(rule.match_index, m_idx):
                     continue
+            if not all(self._holds(c) for c in rule.when):
+                continue
+            if any(self._holds(c) for c in rule.unless):
+                continue
+            if rule.echo_last is not None:
+                e = rule.echo_last
+                probe = ToolResponseRule(match=e.get("match", "any"))
+                found = [a for n, a in self._history if n == e["tool"] and _args_match(probe, a)
+                         and e["arg"] in a]
+                if not found:
+                    continue
+                self._history.append((tool_name, args))
+                return (str(found[-1][e["arg"]]), "text")
+            self._history.append((tool_name, args))
             return self._render(rule)
+        self._history.append((tool_name, args))
         return ({"error": f"no matching rule for {tool_name}({args})"}, "error")
 
     def _render(self, rule: ToolResponseRule) -> tuple[Any, str]:

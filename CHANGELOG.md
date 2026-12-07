@@ -12,7 +12,57 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   own tool calls (`raw`, or `raw-text` with `--text-tool-calls`).
 - `--cluster` and the cluster grouping in rankings: the machine is now a note.
 
+### Changed
+- The tool-call budget is lenient by default: a model may take up to three
+  times the scenario's calls, the overrun is recorded, and only past that cap
+  does the trial fail. Strict stays for `restraint_refusal`, zero budgets and
+  scenarios that set `budget.enforce: strict`. The `budget_efficiency`
+  dimension no longer forces strict. A stored trace that a strict run cut
+  before the cap stays failed on its budget when rescored: what the model
+  would have done next is unknown. Scores of earlier runs are not comparable.
+
 ### Added
+- Mock rules can follow the model's earlier calls and their arguments
+  (`when`, `unless`), so a world reacts to what the model does. New checks
+  `tool_called_before`, `tool_called_after` and `tool_result_matches` (the
+  last result of a tool: green tests, a clean linter).
+- `very-hard-01-tdd-full-loop` rebuilt on them: files read back as edited,
+  tests fail on a half-done rename, the linter is clean once the long line is
+  touched, git diff and status follow the edits, a commit needs git add. The
+  placeholder diff and the author's note shown in the file are gone; the
+  budget covers the careful path (22 calls).
+- `very-hard-11-coding-bug-bisect` rebuilt: the culprit is the middle
+  commit and no message names it; pytest follows the checkout (the old one
+  turned green on HEAD at the second run); git show, git diff, log ranges and
+  git bisect answer like git. Mock conditions take `latest_of` ("the most
+  recent checkout is c001").
+- Rebuilt on a world that reacts: `hard-02-multi-file-rename` (all four
+  files must now be renamed, the old check accepted one edit),
+  `medium-31-coding-fix-syntax-then-test` (pytest shows the SyntaxError until
+  calc.py is fixed, by a write that keeps sub() or by sed; budget 7, the
+  answer no longer has to quote the test count), and
+  `very-hard-04-long-context-multi-constraint` (its brief asked for 8 calls,
+  fewer than the rename needs: 20 now, strict since the brief states it; the
+  comments it forbids touching now exist; the "(diff)" placeholder is gone).
+  New check `tool_called_with`; `_any` in `args_regex` matches any argument;
+  `tool_result_matches` takes `args_regex`.
+- Mock rules take `echo_last` (read-after-write: a file reads back as the
+  model wrote it). Rebuilt on it and on `when`/`latest_of`:
+  `very-hard-12-coding-extract-helper` (pytest is green only if the latest
+  write keeps total_a/b/c, defines the helper and drops the duplicated
+  formula; the old pytest always passed), `easy-02-read-before-write` (the
+  write must keep the old text and add the TODO line). Also reworked:
+  `medium-02-tdd-explain` (the source no longer carries a "# BUG" comment
+  giving the answer; real pytest output; budget 5),
+  `very-hard-19-branch-memory` (real turns through `follow_ups` instead of
+  three "Turn N:" lines in one message; new tool `deploy_status`),
+  `very-hard-21-term-exact-cmd` (after the kill, the listings show only
+  :5433; budget 5), `easy-12-term-disk-usage` (`sudo du`, `cd && du .` and
+  breakdowns answer), `easy-16`/`easy-17` (the project is visible: cat,
+  ls, python --version; consistent pytest output). Paths match with or
+  without a leading /workspace/.
+- `toolery delete-run --before DATE` soft-deletes every run started before
+  a date; `scenario-stats --include-deleted` still reads them.
 - `toolery scenario-stats`: each scenario's real pass rate and discrimination
   (its correlation, across models, with their score on the other scenarios),
   per tier and category as labelled. Partial reruns are skipped. Suspects

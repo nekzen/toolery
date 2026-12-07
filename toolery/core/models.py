@@ -79,6 +79,22 @@ class ToolResponseRule(BaseModel):
     # calls strictly BEFORE the current one.
     if_tool_called: str | None = None
     if_tool_not_called: str | None = None
+    # Argument-aware state gates, for a world that reacts to what the model
+    # did: each condition is {tool, match (as above, default "any"), after
+    # (optional tool name)}. It holds when an earlier call of `tool` matched
+    # `match`, made after the first call of `after` when given. The rule
+    # applies when every `when` condition holds and no `unless` condition
+    # does: "read_file shows the renamed function once billing.py was
+    # edited", "the linter is clean once billing.py was edited after it ran".
+    # `latest_of` (a match) narrows a condition to the most recent call that
+    # looks like it: {tool: bash_exec, latest_of: {command_regex: checkout},
+    # match: {command_regex: c001}} holds while c001 is checked out.
+    when: list[dict] = []
+    unless: list[dict] = []
+    # Read-after-write: {tool, arg, match} returns `arg` of the most recent
+    # earlier call of `tool` matching `match` (the content the model wrote);
+    # the rule is skipped when there is none.
+    echo_last: dict | None = None
 
 
 class Scoring(BaseModel):

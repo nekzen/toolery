@@ -129,9 +129,32 @@ def import_runs_cmd(
 
 
 @app.command(name="delete-run")
-def delete_run(run_id: str = typer.Argument(...)):
-    """Soft-delete a run (hidden from `list` unless --include-deleted; reversible via restore-run)."""
+def delete_run(
+    run_id: str = typer.Argument(None, help="the run to soft-delete"),
+    before: str = typer.Option("", "--before",
+                               help="soft-delete every run started before this date (YYYY-MM-DD) instead"),
+    yes: bool = typer.Option(False, "--yes", help="with --before: do not ask for confirmation"),
+):
+    """Soft-delete a run, or every run before a date (hidden from `list` and the
+    rankings unless --include-deleted; reversible via restore-run)."""
     store = _store()
+    if before:
+        if run_id:
+            raise typer.BadParameter("give a run id or --before, not both")
+        olds = [r for r in store.fetch_all_runs() if (r["started_at"] or "") < before]
+        if not olds:
+            console.print(f"[yellow]No active run started before {before}.[/yellow]")
+            return
+        for r in olds:
+            console.print(f"  {r['run_id']}")
+        if not yes and not typer.confirm(f"Soft-delete these {len(olds)} runs?"):
+            raise typer.Exit(1)
+        for r in olds:
+            store.delete_run(r["run_id"])
+        console.print(f"[green]✓ Soft-deleted {len(olds)} runs started before {before}[/green]")
+        return
+    if not run_id:
+        raise typer.BadParameter("give a run id, or --before DATE")
     if store.fetch_run(run_id) is None:
         console.print(f"[red]Run {run_id!r} not found.[/red]")
         raise typer.Exit(2)
@@ -185,6 +208,8 @@ def scenario_stats_cmd(
     min_coverage: float = typer.Option(0.9, "--min-coverage",
                                        help="skip runs that ran less than this share of the scenarios"),
     show_all: bool = typer.Option(False, "--all", help="list every scenario, not only the suspect ones"),
+    include_deleted: bool = typer.Option(False, "--include-deleted",
+                                         help="also read soft-deleted runs (off the rankings, still data)"),
     csv_path: Path = typer.Option(None, "--csv", help="also write every scenario's figures to this CSV"),  # noqa: B008
     dir: Path = typer.Option(Path("scenarios"), help="scenarios dir"),  # noqa: B008
 ):
@@ -202,7 +227,7 @@ def scenario_stats_cmd(
     cats = None if cats == "all" else set(cats)
     meta = {s.id: (s.category.value, s.tier.value) for s in load_all_scenarios(dir)
             if cats is None or s.category.value in cats}
-    runs = [r for r in complete_runs(_store(), cats, len(meta), min_coverage)
+    runs = [r for r in complete_runs(_store(), cats, len(meta), min_coverage, include_deleted)
             if (r.score or 0) >= min_score]
     if len(runs) < 3:
         console.print(f"[yellow]{len(runs)} model(s) with a complete run on '{profile}'"

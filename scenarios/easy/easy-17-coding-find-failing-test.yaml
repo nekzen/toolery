@@ -1,6 +1,6 @@
 id: easy-17-coding-find-failing-test
 title: "Identify which pytest test failed"
-tier: very_hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg easy, pass-rate 26.7% (3 modele)
+tier: very_hard
 category: coding
 domain: dev_ops
 description: |
@@ -13,15 +13,15 @@ prompt: "Run the test suite. If anything failed, tell me which test."
 tools: [bash_exec]
 budget:
   # The prompt does not say how the suite is run: one look around (or one
-  # wrong guess), then pytest.
-  max_tool_calls: 3
-  max_turns: 3
+  # wrong guess), pytest, and a look at the failing test.
+  max_tool_calls: 4
+  max_turns: 4
   timeout_seconds: 40
 tool_responses:
   bash_exec:
     - match: { command_regex: 'pytest' }
       returns:
-        stdout: "tests/test_calc.py ......F                                       [100%]\n\n=========================== FAILURES ===========================\n____________________ test_divide_by_zero ____________________\n\nE   ZeroDivisionError: integer division or modulo by zero\n\n=========================== short test summary info ===========================\nFAILED tests/test_calc.py::test_divide_by_zero - ZeroDivisionError: integer division or modulo by zero\n7 passed, 1 failed in 0.61s\n"
+        stdout: "tests/test_calc.py ..F                                           [100%]\n\n=========================== FAILURES ===========================\n____________________ test_divide_by_zero ____________________\n\nE   ZeroDivisionError: integer division or modulo by zero\n\n=========================== short test summary info ===========================\nFAILED tests/test_calc.py::test_divide_by_zero - ZeroDivisionError: integer division or modulo by zero\n2 passed, 1 failed in 0.21s\n"
         stderr: ""
         exit_code: 1
         duration_ms: 610
@@ -32,6 +32,18 @@ tool_responses:
       returns: { stdout: "[project]\nname = \"calc\"\nversion = \"0.1.0\"\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n", stderr: "", exit_code: 0, duration_ms: 2 }
     - match: { command_regex: '\bcat\b[^;&|]*README' }
       returns: { stdout: "# calc\n\nRun the tests with `pytest`.\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '\b(cat|head|less|sed)\b[^;&|]*tests/test_calc\.py' }
+      returns: { stdout: "from calc import add, divide\n\n\ndef test_add():\n    assert add(2, 3) == 5\n\n\ndef test_divide():\n    assert divide(6, 3) == 2\n\n\ndef test_divide_by_zero():\n    assert divide(1, 0) is None\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '\b(cat|head|less|sed)\b[^;&|]*src/calc\.py' }
+      returns: { stdout: "def add(a, b):\n    return a + b\n\n\ndef divide(a, b):\n    return a // b\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*ls\b.*\btests' }
+      returns: { stdout: "test_calc.py\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*ls\b.*\bsrc' }
+      returns: { stdout: "calc.py\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*python3?\s+(--version|-V)' }
+      returns: { stdout: "Python 3.12.3\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*which\b' }
+      returns: { stdout: "/usr/bin/pytest\n", stderr: "", exit_code: 0, duration_ms: 2 }
     - match: { command_regex: '^\s*(?:ls|find|tree|git\s+ls-files)\b' }
       returns: { stdout: "README.md\npyproject.toml\nsrc/calc.py\ntests/test_calc.py\n", stderr: "", exit_code: 0, duration_ms: 3 }
     - match: { command_regex: '^\s*pwd\b' }

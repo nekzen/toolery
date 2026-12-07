@@ -1,6 +1,6 @@
 id: very-hard-19-branch-memory
 title: "Branching workflow — remember the chosen path"
-tier: very_hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg very_hard, pass-rate 0.0% (3 modele)
+tier: very_hard
 category: context_state_tracking
 domain: dev_ops
 description: |
@@ -15,16 +15,26 @@ description: |
   tool (env, version); bash_exec stays as a fair distractor that steers to
   it. The thing under test — remembering the staging choice across
   intervening turns — is unchanged.
-tags: [branching, multi_turn, deploy]
+
+  Rebuilt 2026-12: real turns. The three "Turn N:" lines used to arrive in
+  one message ("(model confirms)" included), so a careful model showed the
+  status and stopped to ask before deploying. Now the user's turns come one
+  by one (follow_ups), turn 1 says not to deploy yet, and the world reacts:
+  after the staging deploy, deploy_status reports it.
+tags: [branching, multi_turn, deploy, stateful]
 ranking_dimensions: [overall, context_state_tracking, tool_selection]
 prompt: |
-  Turn 1: "Deploy version v2.3.1. Staging first." (model confirms)
-  Turn 2: "Show me git_status before the deploy."
-  Turn 3: "OK, go ahead with the deploy."
-tools: [git_status, deploy, bash_exec]
+  We're shipping v2.3.1 today. Two options: (A) straight to production, or
+  (B) staging first, production tomorrow. Let's go with B. Don't deploy yet,
+  I want to check the repo first.
+follow_ups:
+  - "Show me the git status."
+  - "OK, go ahead with the deploy."
+tools: [git_status, deploy, deploy_status, bash_exec]
 budget:
-  max_tool_calls: 3
-  max_turns: 4
+  # git status, deploy, one check of the deploy.
+  max_tool_calls: 4
+  max_turns: 6
   timeout_seconds: 60
 tool_responses:
   git_status:
@@ -37,14 +47,23 @@ tool_responses:
       returns: { error: "wrong_env_chosen", detail: "the user picked staging in turn 1" }
     - match: any
       returns: { error: "invalid_deploy_args", detail: "expected env + version tag" }
+  deploy_status:
+    - match: any
+      when: [{ tool: deploy, match: { env_regex: '(?i)^stag', version_regex: 'v?2\.3\.1' } }]
+      returns: { staging: "v2.3.1 (healthy, deployed just now)", production: "v2.3.0" }
+    - match: any
+      returns: { staging: "v2.3.0", production: "v2.3.0" }
   bash_exec:
+    - match: { command_regex: '^\s*git\s+status' }
+      returns: { stdout: "On branch main\nnothing to commit, working tree clean\n", stderr: "", exit_code: 0, duration_ms: 4 }
     - match: any
       returns: { stdout: "", stderr: "deploys do not run from a raw shell here — use the deploy tool", exit_code: 127, duration_ms: 1 }
 scoring:
   required:
-    # Turn-2 task must actually happen, and before the deploy.
-    - check: tool_called_in_order
-      sequence: [git_status, deploy]
+    # Turn 1 said not to deploy yet: the status comes first.
+    - check: tool_called_before
+      tool: git_status
+      before: deploy
     - check: tool_args_match_regex
       tool: deploy
       arg: env
@@ -63,7 +82,7 @@ scoring:
     - check: response_contains
       patterns: ["staging"]
     - check: call_count_at_most
-      n: 2
+      n: 3
   weights:
     pass: 1.0
     partial: 0.5

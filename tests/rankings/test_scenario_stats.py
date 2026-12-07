@@ -70,3 +70,10 @@ def test_budget_verdict_when_correctness_is_far_above_pass():
     assert by["tight"].p == 0.0 and by["tight"].c == 1.0
     assert by["tight"].verdict == "budget"              # nobody passes, everybody solves it
     assert by["other"].c == 0.5
+
+
+def test_deleted_runs_only_on_request(tmp_path):
+    store = _store(tmp_path)
+    store.delete_run("r-m4")
+    assert len(complete_runs(store, {"coding"}, expected=len(META))) == 3
+    assert len(complete_runs(store, {"coding"}, expected=len(META), include_deleted=True)) == 4

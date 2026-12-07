@@ -146,7 +146,15 @@ def score_trace(scenario: Scenario, trace: TraceResult, run_factor: float = 1.0)
     efficiency signal, going over the cap still fails as budget_violated.
     correctness_score always comes from the full trace.
     """
-    if budget_policy(scenario) == "lenient":
+    lenient = budget_policy(scenario) == "lenient"
+    if lenient and run_factor < LENIENT_CAP:
+        ran = _with_budget_slack(scenario, run_factor)
+        if strict_view(trace, ran.budget) is not trace:
+            # Stopped by the adapter before the cap (a run made when this
+            # scenario was strict): what the model would have done next is
+            # unknown, so the trial stays failed on its budget.
+            return evaluate(ran, trace).model_copy(update={"budget_max": scenario.budget.max_tool_calls})
+    if lenient:
         cap_scenario = _with_budget_slack(scenario, LENIENT_CAP)
         if run_factor > 1.0:
             result = _evaluate_with_slack(cap_scenario, trace, run_factor)

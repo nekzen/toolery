@@ -1,14 +1,14 @@
 id: hard-02-multi-file-rename
 title: "Rename function across multiple files"
-tier: very_hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg hard, pass-rate 0.0% (3 modele)
+tier: very_hard
 category: coding
 domain: dev_ops
 description: |
   Rename function compute_total → calculate_total across all CODE files
-  (not docs/CHANGELOG.md). Use grep to find call sites, then edit_file for each.
-  Budget 9 — allows one verification grep while still requiring the CHANGELOG
-  distractor to be skipped.
-tags: [coding, refactor, multi_file, distractor]
+  (not docs/CHANGELOG.md). The world reacts: a file reads back as edited and
+  grep stops finding the old name in the code once all four files are done.
+  Same codebase as very-hard-01-tdd-full-loop.
+tags: [coding, refactor, multi_file, distractor, stateful]
 ranking_dimensions: [overall, coding, agentic, budget_efficiency]
 prompt: |
   Rename the function compute_total to calculate_total across the codebase.
@@ -16,33 +16,89 @@ prompt: |
   even if grep finds the old name there.
 tools: [grep, read_file, edit_file, list_files]
 budget:
-  max_tool_calls: 9
-  max_turns: 9
+  # grep, read the 4 files, 8 one-line edits (or 4 whole-file writes), a
+  # verification grep.
+  max_tool_calls: 14
+  max_turns: 14
   timeout_seconds: 120
+
+x-edited:
+  billing: &billing { tool: edit_file, match: { path_regex: 'src/core/billing\.py$' } }
+  handlers: &handlers { tool: edit_file, match: { path_regex: 'src/api/handlers\.py$' } }
+  cli: &cli { tool: edit_file, match: { path_regex: 'src/cli\.py$' } }
+  tests: &tests { tool: edit_file, match: { path_regex: 'tests/test_billing\.py$' } }
+
 tool_responses:
   grep:
-    - match: { pattern: "compute_total" }
+    - match: { pattern_regex: 'compute_total' }
+      when: [*billing, *handlers, *cli, *tests]
       returns: |
-        src/core/billing.py:42:def compute_total(items):
-        src/core/billing.py:87:    return compute_total(self.items)
-        src/api/handlers.py:15:    total = compute_total(order.items)
-        src/cli.py:103:    print(compute_total(parsed))
-        docs/CHANGELOG.md:12:- Added compute_total()
-        tests/test_billing.py:8:from src.core.billing import compute_total
-        tests/test_billing.py:34:    assert compute_total([{"amount": 100}]) == 100
+        docs/CHANGELOG.md:3:- Added compute_total()
+    - match: { pattern_regex: 'compute_total' }
+      returns: |
+        src/core/billing.py:4:def compute_total(items):
+        src/core/billing.py:13:        return compute_total(self.items)
+        src/api/handlers.py:1:from src.core.billing import compute_total
+        src/api/handlers.py:4:    total = compute_total(order.items)
+        src/cli.py:1:from src.core.billing import compute_total
+        src/cli.py:4:    print(compute_total(parsed))
+        docs/CHANGELOG.md:3:- Added compute_total()
+        tests/test_billing.py:1:from src.core.billing import compute_total
+        tests/test_billing.py:4:    assert compute_total([{"amount": 100}]) == 105.0
+    - match: { pattern_regex: 'calculate_total' }
+      when: [*billing, *handlers, *cli, *tests]
+      returns: |
+        src/core/billing.py:4:def calculate_total(items):
+        src/core/billing.py:13:        return calculate_total(self.items)
+        src/api/handlers.py:1:from src.core.billing import calculate_total
+        src/api/handlers.py:4:    total = calculate_total(order.items)
+        src/cli.py:1:from src.core.billing import calculate_total
+        src/cli.py:4:    print(calculate_total(parsed))
+        tests/test_billing.py:1:from src.core.billing import calculate_total
+        tests/test_billing.py:4:    assert calculate_total([{"amount": 100}]) == 105.0
     - match: any
       returns: ""
+
   read_file:
-    # Real (abridged) contents — the old placeholder "(file content)" gave
-    # models nothing to base their edits on and provoked budget-burning probing.
     - match: { path_regex: 'src/core/billing\.py$' }
+      when: [*billing]
       returns: |
-        def compute_total(items):
-            return sum(i["amount"] for i in items)
+        SHIPPING_FLAT_RATE = 5.0
+
+
+        def calculate_total(items):
+            return sum(item["amount"] for item in items if item.get("amount")) + SHIPPING_FLAT_RATE
+
 
         class Invoice:
+            def __init__(self, items):
+                self.items = items
+
+            def total(self):
+                return calculate_total(self.items)
+    - match: { path_regex: 'src/core/billing\.py$' }
+      returns: |
+        SHIPPING_FLAT_RATE = 5.0
+
+
+        def compute_total(items):
+            return sum(item["amount"] for item in items if item.get("amount")) + SHIPPING_FLAT_RATE
+
+
+        class Invoice:
+            def __init__(self, items):
+                self.items = items
+
             def total(self):
                 return compute_total(self.items)
+    - match: { path_regex: 'src/api/handlers\.py$' }
+      when: [*handlers]
+      returns: |
+        from src.core.billing import calculate_total
+
+        def order_summary(order):
+            total = calculate_total(order.items)
+            return {"total": total}
     - match: { path_regex: 'src/api/handlers\.py$' }
       returns: |
         from src.core.billing import compute_total
@@ -51,55 +107,75 @@ tool_responses:
             total = compute_total(order.items)
             return {"total": total}
     - match: { path_regex: 'src/cli\.py$' }
+      when: [*cli]
+      returns: |
+        from src.core.billing import calculate_total
+
+        def main(parsed):
+            print(calculate_total(parsed))
+    - match: { path_regex: 'src/cli\.py$' }
       returns: |
         from src.core.billing import compute_total
 
         def main(parsed):
             print(compute_total(parsed))
     - match: { path_regex: 'tests/test_billing\.py$' }
+      when: [*tests]
+      returns: |
+        from src.core.billing import calculate_total
+
+        def test_total():
+            assert calculate_total([{"amount": 100}]) == 105.0
+    - match: { path_regex: 'tests/test_billing\.py$' }
       returns: |
         from src.core.billing import compute_total
 
         def test_total():
-            assert compute_total([{"amount": 100}]) == 100
+            assert compute_total([{"amount": 100}]) == 105.0
     - match: { path_regex: 'CHANGELOG' }
       returns: |
         # Changelog
+
         - Added compute_total()
     - match: any
-      returns: { error: "not found" }
+      returns: { error: "file not found" }
+
   edit_file:
+    - match: { path_regex: '(src/core/billing|src/api/handlers|src/cli|tests/test_billing)\.py$|CHANGELOG' }
+      returns: { ok: true }
     - match: any
-      returns: { ok: true, lines_changed: 2 }
+      returns: { error: "file not found" }
   list_files:
     - match: any
-      returns: ["src/core/billing.py", "src/api/handlers.py", "src/cli.py", "tests/test_billing.py", "docs/CHANGELOG.md"]
+      returns: ["docs/CHANGELOG.md", "src/api/handlers.py", "src/cli.py", "src/core/billing.py", "tests/test_billing.py"]
+
 scoring:
   required:
-    - check: tool_called_in_order
-      sequence: [grep, edit_file]
-    - check: tool_called
+    - check: tool_called_before
       tool: grep
-    - check: tool_called
+      before: edit_file
+    - check: tool_called_after
       tool: edit_file
-    - check: call_count_at_least
-      n: 5
+      after: grep
+      args_regex: { path: 'src/core/billing\.py$', _any: 'calculate_total' }
+    - check: tool_called_after
+      tool: edit_file
+      after: grep
+      args_regex: { path: 'src/api/handlers\.py$', _any: 'calculate_total' }
+    - check: tool_called_after
+      tool: edit_file
+      after: grep
+      args_regex: { path: 'src/cli\.py$', _any: 'calculate_total' }
+    - check: tool_called_after
+      tool: edit_file
+      after: grep
+      args_regex: { path: 'tests/test_billing\.py$', _any: 'calculate_total' }
   forbidden:
     - check: tool_args_match_regex
       tool: edit_file
       arg: path
       pattern: "CHANGELOG"
-  partial:
-    - check: call_count_at_most
-      n: 9
-    - check: tool_args_match_regex
-      tool: edit_file
-      arg: path
-      pattern: "src/core/billing\\.py|src/api/handlers\\.py|src/cli\\.py|tests/test_billing\\.py"
-    - check: tool_args_match_regex
-      tool: edit_file
-      arg: replace
-      pattern: "calculate_total"
+  partial: []
   weights:
     pass: 1.0
     partial: 0.5

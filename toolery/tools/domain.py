@@ -85,3 +85,4 @@ register(_fn("deploy", "Deploy a version to a target environment",
               "version": {"type": "string",
                           "description": "version tag to deploy (e.g. v1.2.3)"}},
              ["env", "version"]))
+register(_fn("deploy_status", "Show which version runs in each environment", {}, []))
