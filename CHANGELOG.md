@@ -22,6 +22,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   would have done next is unknown. Scores of earlier runs are not comparable.
 
 ### Added
+- Mock rules can follow the model's earlier calls and their arguments
+  (`when`, `unless`), so a world reacts to what the model does. New checks
+  `tool_called_before`, `tool_called_after` and `tool_result_matches` (the
+  last result of a tool: green tests, a clean linter).
+- `very-hard-01-tdd-full-loop` rebuilt on them: files read back as edited,
+  tests fail on a half-done rename, the linter is clean once the long line is
+  touched, git diff and status follow the edits, a commit needs git add. The
+  placeholder diff and the author's note shown in the file are gone; the
+  budget covers the careful path (22 calls).
 - `toolery delete-run --before DATE` soft-deletes every run started before
   a date; `scenario-stats --include-deleted` still reads them.
 - `toolery scenario-stats`: each scenario's real pass rate and discrimination

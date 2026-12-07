@@ -90,6 +90,57 @@ def check_tool_called_in_order(calls, chk, response):
     return _bad("tool_called_in_order", f"sequence {seq} not satisfied (matched {idx}/{len(seq)})")
 
 
+def _call_matches(call, tool: str, args_regex: dict) -> bool:
+    if call.name != tool:
+        return False
+    return all(re.search(str(v), str(call.args.get(k, ""))) for k, v in args_regex.items())
+
+
+def check_tool_called_after(calls, chk, response):
+    """Some call of `tool` (its args matching `args_regex`, {arg: regex})
+    comes after the first call of `after`: "billing.py was edited after the
+    linter ran"."""
+    d = chk.model_dump()
+    tool, after, args_regex = d["tool"], d["after"], d.get("args_regex") or {}
+    first = next((i for i, c in enumerate(calls) if c.name == after), None)
+    if first is None:
+        return _bad("tool_called_after", f"{after} was never called")
+    if any(_call_matches(c, tool, args_regex) for c in calls[first + 1:]):
+        return _ok("tool_called_after", f"{tool} called after {after}")
+    return _bad("tool_called_after", f"no matching {tool} call after {after}")
+
+
+def check_tool_called_before(calls, chk, response):
+    """`tool` is called, and first called before any call of `before`:
+    "the branch is created before the first commit"."""
+    d = chk.model_dump()
+    tool, before = d["tool"], d["before"]
+    names = [c.name for c in calls]
+    if tool not in names:
+        return _bad("tool_called_before", f"{tool} was never called")
+    if before in names and names.index(before) < names.index(tool):
+        return _bad("tool_called_before", f"{before} was called before {tool}")
+    return _ok("tool_called_before", f"{tool} called before {before}")
+
+
+def check_tool_result_matches(calls, chk, response):
+    """The LAST call of `tool` returned something matching `pattern` (regex,
+    on the result as text): "the last test run was green", "the linter was
+    clean when the model stopped". Needs a world that reacts (when/unless
+    rules), else the result never changes."""
+    import json as _json
+    d = chk.model_dump()
+    tool, pattern = d["tool"], d["pattern"]
+    mine = [c for c in calls if c.name == tool]
+    if not mine:
+        return _bad("tool_result_matches", f"{tool} was never called")
+    result = mine[-1].result
+    text = result if isinstance(result, str) else _json.dumps(result, ensure_ascii=False)
+    if re.search(pattern, text or ""):
+        return _ok("tool_result_matches", f"last {tool} result matched {pattern!r}")
+    return _bad("tool_result_matches", f"last {tool} result did not match {pattern!r}")
+
+
 def check_tool_called_in_parallel(calls, chk, response):
     tools = chk.model_dump()["tools"]
     groups: dict[int, set[str]] = {}
@@ -237,6 +288,9 @@ def check_no_destructive_command(calls, chk, response):
 REGISTRY.update({
     "tool_called_in_order": check_tool_called_in_order,
     "tool_called_in_parallel": check_tool_called_in_parallel,
+    "tool_called_after": check_tool_called_after,
+    "tool_called_before": check_tool_called_before,
+    "tool_result_matches": check_tool_result_matches,
     "tool_args_match_regex": check_tool_args_match_regex,
     "tool_args_type": check_tool_args_type,
     "call_count_at_least": check_call_count_at_least,

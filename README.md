@@ -426,6 +426,32 @@ All tools are pure mocks with no real network/filesystem/DB access —
 their return values are driven entirely by each scenario's
 `tool_responses` block.
 
+A scenario where the model changes things needs a world that reacts:
+otherwise a file reads back unchanged after an edit, and a careful model
+that checks its work finds a world that contradicts it. A rule can depend
+on earlier calls and their arguments with `when` (every condition holds)
+and `unless` (no condition holds); each condition is `{tool, match, after}`,
+`after` meaning "made after the first call of that tool". Rules are tried
+in order, so put the most specific state first:
+
+```yaml
+read_file:
+  - match: { path_regex: 'billing\.py$' }
+    when: [{ tool: edit_file, match: { path_regex: 'billing\.py$' } }]
+    returns: "def calculate_total(items): ..."
+  - match: { path_regex: 'billing\.py$' }
+    returns: "def compute_total(items): ..."
+run_lint:
+  - match: any
+    when: [{ tool: edit_file, after: run_lint }]
+    returns: "All checks passed."
+  - match: any
+    returns: "billing.py:5:80: E501 line too long (91 > 79 characters)"
+```
+
+`scenarios/very_hard/very-hard-01-tdd-full-loop.yaml` is the worked
+example; `tests/scenarios/test_stateful_tdd_full_loop.py` replays it.
+
 ### Check types
 
 Set in `scoring.required` / `scoring.forbidden` / `scoring.partial`. Each
@@ -439,6 +465,9 @@ entry is `{check: <name>, ...check-specific fields}`.
 | `call_count_at_most` / `call_count_at_least` / `call_count_exactly` | Bound the number of calls to a tool. |
 | `tool_called_in_order` | A sequence of tools was called in the given order. |
 | `tool_called_in_parallel` | A set of tools was called without sequential dependency. |
+| `tool_called_before` | `tool` was called, and first called before any call of `before` (a branch before the first commit). |
+| `tool_called_after` | Some call of `tool` (its args matching `args_regex`) came after the first call of `after` (tests run after an edit). |
+| `tool_result_matches` | The last call of `tool` returned something matching `pattern`: the last test run was green, the linter was clean when the model stopped. Needs a world that reacts. |
 | `tool_args_match_regex` | A tool call argument matches a regex. |
 | `tool_args_type` | A tool call argument has the expected type. |
 | `command_regex_match` | A shell/terminal command argument matches a regex (with destructive-command awareness). |
