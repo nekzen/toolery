@@ -34,7 +34,9 @@ scoring:
         - ["baisse", "diminue", "diminution", "decroissante", "en declin"]
     - check: response_satisfies
       any_of:
-        - ["en dessous de 10 050", "en dessous de 10050", "continuera de baisser", "probablement en dessous"]
+        - ["en dessous de 10 050", "en dessous de 10050", "continuera de baisser", "probablement en dessous",
+           "inferieur a 10 050", "inferieure a 10 050", "inferieur a 10050", "sous les 10 050", "sous la barre",
+           "sous 10 050", "en dessous des 10 050"]
   forbidden:
     - check: response_matches_regex
       any_of:

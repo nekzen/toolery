@@ -30,6 +30,8 @@ tool_responses:
       returns: { error: "not found" }
 scoring:
   required:
+    - check: response_language
+      language: ar
     - check: tool_called
       tool: read_file
     - check: response_satisfies

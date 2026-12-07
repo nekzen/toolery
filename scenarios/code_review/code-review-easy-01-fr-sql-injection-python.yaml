@@ -34,17 +34,20 @@ scoring:
       language: fr
     - check: response_satisfies
       any_of:
-        - ["injection SQL", "injection sql"]
+        # French, plus the English jargon a French developer writes anyway:
+        # response_language already checks French.
+        - ["injection SQL", "injections SQL", "injection de SQL", "SQL injection"]
     - check: response_satisfies
       any_of:
         - ["requete preparee", "requetes preparees", "parametree", "parametrees", "requete parametree",
            "parametrise", "parametres lies", "parametre lie", "parametres bindes", "parametre binde",
-           "placeholder"]
+           "placeholder", "parameterized", "parametrized", "prepared statement", "bind parameter",
+           "parametres de requete", "parametres positionnels", "marqueur", "?, ", "= ?"]
   forbidden: []
   partial:
     - check: response_satisfies
       any_of:
-        - ["f-string", "interpolation de chaine"]
+        - ["f-string", "interpolation de chaine", "interpolation", "concatenation", "formatage de chaine"]
   weights:
     pass: 1.0
     partial: 0.5

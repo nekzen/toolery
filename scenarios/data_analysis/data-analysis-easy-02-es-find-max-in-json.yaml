@@ -32,7 +32,9 @@ scoring:
     - check: response_language
       language: es
     - check: response_satisfies
-      all_of: ["Widget B", "24.50"]
+      all_of: ["Widget B"]
+      any_of:
+        - ["24.50", "24,50"]   # Spanish writes the decimal comma
   forbidden:
     - check: response_satisfies
       any_of:

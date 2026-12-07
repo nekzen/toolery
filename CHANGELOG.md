@@ -13,6 +13,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `--cluster` and the cluster grouping in rankings: the machine is now a note.
 
 ### Changed
+- `response_language`: a terse French answer ("**NON VÉRIFIABLE**") was
+  detected as no language (é was missing from the French hints); é/É for
+  French, á/ú for Spanish, a few more French stop words.
+- A number with its unit glued on states the number: pattern "890" now
+  matches "890ms" (still not "8901", "1890" or "890th").
+- Dialogue checks accept markdown around the speaker name (`**Maria:**`).
 - The tool-call budget is lenient by default: a model may take up to three
   times the scenario's calls, the overrun is recorded, and only past that cap
   does the trial fail. Strict stays for `restraint_refusal`, zero budgets and
@@ -61,6 +67,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   breakdowns answer), `easy-16`/`easy-17` (the project is visible: cat,
   ls, python --version; consistent pytest output). Paths match with or
   without a leading /workspace/.
+- Language twins accept what a speaker of the language writes: the English
+  jargon a French developer uses ("hardcodé", "SQL injection", ".env"),
+  plurals ("variables d'environnement" did not contain the singular),
+  feminine and hamza-less Arabic spellings, the Spanish decimal comma. The
+  Arabic twins now check the language (by script: most letters Arabic), so
+  an English answer no longer passes them. Paths match with or without
+  /workspace/.
 - `toolery delete-run --before DATE` soft-deletes every run started before
   a date; `scenario-stats --include-deleted` still reads them.
 - `toolery scenario-stats`: each scenario's real pass rate and discrimination

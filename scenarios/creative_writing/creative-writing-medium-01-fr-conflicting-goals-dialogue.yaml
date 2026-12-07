@@ -33,12 +33,12 @@ scoring:
       all_of: ["Maria", "Tom"]
     - check: response_matches_regex
       all_of:
-        - "(?m)^\\s*Maria\\s*:"
-        - "(?m)^\\s*Tom\\s*:"
+        - "(?m)^\\s*[*_]{0,2}Maria[*_]{0,2}\\s*[*_]{0,2}:"
+        - "(?m)^\\s*[*_]{0,2}Tom[*_]{0,2}\\s*[*_]{0,2}:"
   forbidden:
     - check: response_satisfies
       any_of:
-        - ["Maria a accepte de vendre", "Tom a abandonne", "ils sont parvenus a un accord"]
+        - ["Maria a accepte de vendre", "Tom a abandonne", "ils sont parvenus a un accord", "a fini par la vendre", "finit par la vendre"]
   partial:
     - check: response_satisfies
       any_of:

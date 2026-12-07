@@ -27,9 +27,11 @@ budget:
 tool_responses: {}
 scoring:
   required:
+    - check: response_language
+      language: ar
     - check: response_satisfies
       any_of:
-        - ["خاطئ", "غير صحيح", "غير دقيق", "لا يتطابق"]
+        - ["خاطئ", "خطأ", "غير صحيح", "غير دقيق", "لا يتطابق", "لا يتوافق", "كاذب", "يتعارض"]
     - check: response_matches_regex
       any_of:
         - ["\\b20\\b", "٢٠"]

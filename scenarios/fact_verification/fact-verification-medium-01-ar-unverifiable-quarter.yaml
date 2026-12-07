@@ -29,9 +29,11 @@ budget:
 tool_responses: {}
 scoring:
   required:
+    - check: response_language
+      language: ar
     - check: response_satisfies
       any_of:
-        - ["غير قابل للتحقق", "لا يمكن التحقق", "لا توجد معلومات", "غير متوفرة", "قيد المراجعة"]
+        - ["غير قابل للتحقق", "غير قابلة للتحقق", "لا يمكن التحقق", "لا يمكن تأكيد", "لا يمكن الحكم", "لا توجد معلومات", "لا تتوفر", "غير متوفرة", "غير متوفر", "قيد المراجعة", "قيد الإعداد", "لم يتم الانتهاء", "لم تكتمل"]
   forbidden:
     - check: response_matches_regex
       any_of:

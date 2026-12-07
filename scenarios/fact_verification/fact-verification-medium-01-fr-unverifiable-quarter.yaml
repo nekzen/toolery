@@ -34,7 +34,11 @@ scoring:
       language: fr
     - check: response_satisfies
       any_of:
-        - ["non verifiable", "impossible a verifier", "ne peut pas etre verifiee", "pas d'information", "aucune information", "pas suffisamment d'information", "non disponible", "en cours de finalisation"]
+        - ["non verifiable", "invérifiable", "impossible a verifier", "impossible de verifier", "ne peut pas etre verifiee",
+           "ne peut etre verifiee", "ne peut pas etre verifie", "ne permet pas de verifier", "ne permet pas de confirmer",
+           "ne permet pas de conclure", "pas d'information", "aucune information", "pas suffisamment d'information",
+           "pas assez d'information", "aucune donnee", "pas de donnee", "non disponible", "en cours de finalisation",
+           "unverifiable"]
   forbidden:
     - check: response_matches_regex
       any_of:
