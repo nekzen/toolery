@@ -55,3 +55,18 @@ def test_partial_rerun_is_skipped(tmp_path):
     _seed(store, "r-m1-rerun", "m1", "2026-02-01", [("wall", True)])   # only one scenario
     runs = complete_runs(store, {"coding"}, expected=len(META))
     assert {r.run_id for r in runs if r.model == "m1"} == {"r-m1"}
+
+
+def test_budget_verdict_when_correctness_is_far_above_pass():
+    from toolery.rankings.latest import RunScore
+    from toolery.rankings.scenario_stats import scenario_stats as stats
+    runs = []
+    for i, ok in enumerate([1, 1, 0, 0]):
+        r = RunScore(run_id=f"r{i}", model=f"m{i}", started_at="", trials=10, passed=5 + ok)
+        r.by_scenario = {"tight": (0, 2, "budget_violated"), "other": (ok * 2, 2, None)}
+        r.correct_by_scenario = {"tight": 1.0, "other": float(ok)}
+        runs.append(r)
+    by = {s.scenario_id: s for s in stats(runs, {"tight": ("coding", "hard"), "other": ("coding", "hard")})}
+    assert by["tight"].p == 0.0 and by["tight"].c == 1.0
+    assert by["tight"].verdict == "budget"              # nobody passes, everybody solves it
+    assert by["other"].c == 0.5 and by["other"].verdict == "separates"

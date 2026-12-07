@@ -232,24 +232,28 @@ def scenario_stats_cmd(
                       "read it as a hint, not a verdict.[/yellow]")
     counts = Counter(s.verdict for s in stats)
     console.print("  ".join(f"{k}: {counts.get(k, 0)}" for k in
-                            ("separates", "noise", "inverted", "flat", "all pass", "all fail")))
+                            ("separates", "noise", "inverted", "budget", "flat", "all pass", "all fail")))
 
-    shown = sorted(stats if show_all else [s for s in stats if s.verdict in ("inverted", "all fail", "noise")],
-                   key=lambda s: (s.disc is None, s.disc if s.disc is not None else 0, s.p))
+    suspect = ("budget", "inverted", "all fail", "noise")
+    shown = sorted(stats if show_all else [s for s in stats if s.verdict in suspect],
+                   key=lambda s: (s.verdict != "budget", s.p - (s.c or 0) if s.verdict == "budget" else 0,
+                                  s.disc is None, s.disc if s.disc is not None else 0, s.p))
     if shown:
-        t = Table("scenario", "tier", "p", "disc", "verdict", "failures",
-                  title="Every scenario" if show_all else "Suspect: inverted, noise, all fail")
+        t = Table("scenario", "tier", "p", "c", "disc", "verdict", "failures",
+                  title="Every scenario" if show_all else "Suspect: budget, inverted, noise, all fail")
         for s in shown:
-            t.add_row(display_name(s.scenario_id), s.tier, f"{s.p:.0%}", fmt(s.disc), s.verdict,
+            t.add_row(display_name(s.scenario_id), s.tier, f"{s.p:.0%}",
+                      "—" if s.c is None else f"{s.c:.0%}", fmt(s.disc), s.verdict,
                       ", ".join(f"{k}×{v}" for k, v in s.failures.most_common(3)))
         console.print(t)
 
     if csv_path:
         with csv_path.open("w", newline="") as f:
             w = csv.writer(f)
-            w.writerow(["scenario_id", "category", "tier", "models", "p", "disc", "verdict", "failures"])
+            w.writerow(["scenario_id", "category", "tier", "models", "p", "c", "disc", "verdict", "failures"])
             for s in sorted(stats, key=lambda s: s.scenario_id):
                 w.writerow([s.scenario_id, s.category, s.tier, s.models, f"{s.p:.3f}",
+                            "" if s.c is None else f"{s.c:.3f}",
                             "" if s.disc is None else f"{s.disc:.3f}", s.verdict,
                             ";".join(f"{k}:{v}" for k, v in s.failures.most_common())])
         console.print(f"[green]✓ {len(stats)} scenarios → {csv_path}[/green]")

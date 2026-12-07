@@ -43,6 +43,7 @@ class RunScore:
     tg_tps: float | None = None
     by_category: dict[str, tuple[int, int]] = field(default_factory=dict)   # cat -> (passed, trials)
     by_scenario: dict[str, tuple[int, int, str | None]] = field(default_factory=dict)  # id -> (passed, trials, failure)
+    correct_by_scenario: dict[str, float] = field(default_factory=dict)  # id -> mean correctness, when recorded
 
     @property
     def score(self) -> float | None:
@@ -75,6 +76,7 @@ def run_score(store: Store, run: dict, categories: set[str] | None = None) -> Ru
                  note=cfg.get("note") or "", profile=cfg.get("profile"))
     cat: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     scen: dict[str, list] = defaultdict(lambda: [0, 0, None])
+    scen_corr: dict[str, list[float]] = defaultdict(list)
     corr_sum, corr_n, judged_ok = 0.0, 0, 0
     for r in rows:
         ok = r["status"] == "pass"
@@ -90,6 +92,7 @@ def run_score(store: Store, run: dict, categories: set[str] | None = None) -> Ru
         if r.get("correctness_score") is not None:
             corr_sum += r["correctness_score"]
             corr_n += 1
+            scen_corr[r["scenario_id"]].append(r["correctness_score"])
         try:
             verdict = (json.loads(r.get("meta_json") or "{}").get("judge") or {})
         except (TypeError, ValueError):
@@ -103,6 +106,7 @@ def run_score(store: Store, run: dict, categories: set[str] | None = None) -> Ru
     s.judge = judged_ok / s.judged if s.judged else None
     s.by_category = {k: (v[0], v[1]) for k, v in cat.items()}
     s.by_scenario = {k: (v[0], v[1], v[2]) for k, v in scen.items()}
+    s.correct_by_scenario = {k: sum(v) / len(v) for k, v in scen_corr.items()}
     perf = store.fetch_perf_for_run(run["run_id"])
     if perf:
         s.pp_tps = max((p.get("pp_tps") or 0) for p in perf) or None
