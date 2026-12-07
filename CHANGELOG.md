@@ -31,6 +31,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   touched, git diff and status follow the edits, a commit needs git add. The
   placeholder diff and the author's note shown in the file are gone; the
   budget covers the careful path (22 calls).
+- `very-hard-11-coding-bug-bisect` rebuilt: the culprit is the middle
+  commit and no message names it; pytest follows the checkout (the old one
+  turned green on HEAD at the second run); git show, git diff, log ranges and
+  git bisect answer like git. Mock conditions take `latest_of` ("the most
+  recent checkout is c001").
 - `toolery delete-run --before DATE` soft-deletes every run started before
   a date; `scenario-stats --include-deleted` still reads them.
 - `toolery scenario-stats`: each scenario's real pass rate and discrimination

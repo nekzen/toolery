@@ -86,6 +86,9 @@ class ToolResponseRule(BaseModel):
     # applies when every `when` condition holds and no `unless` condition
     # does: "read_file shows the renamed function once billing.py was
     # edited", "the linter is clean once billing.py was edited after it ran".
+    # `latest_of` (a match) narrows a condition to the most recent call that
+    # looks like it: {tool: bash_exec, latest_of: {command_regex: checkout},
+    # match: {command_regex: c001}} holds while c001 is checked out.
     when: list[dict] = []
     unless: list[dict] = []
 

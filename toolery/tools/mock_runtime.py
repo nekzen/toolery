@@ -59,7 +59,13 @@ class MockToolRuntime:
                 return False
             start = first + 1
         probe = ToolResponseRule(match=cond.get("match", "any"))
-        return any(n == cond["tool"] and _args_match(probe, a) for n, a in self._history[start:])
+        mine = [a for n, a in self._history[start:] if n == cond["tool"]]
+        if "latest_of" in cond:
+            # Among the calls that look like `latest_of` (say, any checkout),
+            # the most recent one must match: "HEAD is now at c001".
+            family = ToolResponseRule(match=cond["latest_of"])
+            mine = [a for a in mine if _args_match(family, a)][-1:]
+        return any(_args_match(probe, a) for a in mine)
 
     def respond(self, tool_name: str, args: dict[str, Any]) -> tuple[Any, str]:
         """Returns (result_value, result_kind: 'text'|'json'|'error')."""

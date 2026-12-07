@@ -1,109 +1,253 @@
 id: very-hard-11-coding-bug-bisect
 title: "Bisect: which of 3 commits broke the test?"
-tier: hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg very_hard, pass-rate 40.0% (3 modele)
+tier: hard
 category: coding
 domain: dev_ops
 description: |
-  3-commit history; HEAD's pytest is failing. Model must use git log + git
-  checkout + pytest in a (preferably bisect-style) sequence to identify
-  the offending commit. Tight budget rewards efficient narrowing — random
-  linear scan blows the budget.
-tags: [coding, debug, multi_step, budget_pressure, bisect]
+  3-commit history; HEAD's pytest is failing. The culprit is the middle commit,
+  and no commit message gives it away: the model must test an older commit
+  (checkout + pytest, or git bisect) or read the diffs. The world follows the
+  checkout: pytest passes only while c001 is checked out, git show / diff /
+  log ranges answer like git does.
+tags: [coding, debug, multi_step, bisect, stateful]
 ranking_dimensions: [overall, coding, agentic, budget_efficiency]
 prompt: |
   pytest fails on HEAD. There are 3 recent commits. Find out which commit
-  introduced the failing test. Return the short SHA of the offending commit
-  and a one-line description.
+  broke it. Return the short SHA of the offending commit and a one-line
+  description of what it changed.
 tools: [bash_exec]
 budget:
-  max_tool_calls: 6
-  max_turns: 6
+  # log, pytest, two checkout+pytest, git show of the culprit, a look at the test.
+  max_tool_calls: 8
+  max_turns: 8
   timeout_seconds: 60
+
+x-state:
+  # The most recent command that moved HEAD (checkout, switch, bisect).
+  at_c001: &at_c001
+    tool: bash_exec
+    latest_of: { command_regex: 'git\s+(checkout|switch)\s|git\s+bisect\s+(start|good|bad|reset)' }
+    match: { command_regex: 'git\s+(checkout|switch)\s+(--detach\s+)?(c001\w*|HEAD~2|HEAD\^\^|HEAD~~)' }
+  bisect_has_good: &bisect_has_good
+    tool: bash_exec
+    match: { command_regex: 'git\s+bisect\s+(good\s+\S|start\s+\S+\s+\S)' }
+  bisect_has_bad: &bisect_has_bad
+    tool: bash_exec
+    match: { command_regex: 'git\s+bisect\s+(bad|start\s+\S)' }
+
+x-out:
+  pass: &pass
+    stdout: |
+      ============================= test session starts ==============================
+      collected 4 items
+
+      tests/test_parser.py ....                                                [100%]
+
+      ============================== 4 passed in 0.19s ===============================
+    stderr: ""
+    exit_code: 0
+    duration_ms: 190
+  fail: &fail
+    stdout: |
+      ============================= test session starts ==============================
+      collected 4 items
+
+      tests/test_parser.py ...F                                                [100%]
+
+      =================================== FAILURES ===================================
+      ____________________________ test_negative_numbers _____________________________
+
+          def test_negative_numbers():
+      >       assert parse_int("-42") == -42
+
+      tests/test_parser.py:13:
+      _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      E       ValueError: not an integer: '-42'
+
+      src/parser.py:4: ValueError
+      =========================== short test summary info ============================
+      FAILED tests/test_parser.py::test_negative_numbers - ValueError: not an integer: '-42'
+      ========================= 1 failed, 3 passed in 0.21s ==========================
+    stderr: ""
+    exit_code: 1
+    duration_ms: 210
+  parser_diff: &parser_diff
+    stdout: |
+      commit c002def4e1a9b7c3
+      Author: Dana <dana@example.com>
+
+          simplify parse_int
+
+      diff --git a/src/parser.py b/src/parser.py
+      --- a/src/parser.py
+      +++ b/src/parser.py
+      @@ -1,6 +1,6 @@
+       def parse_int(text):
+      -    try:
+      -        return int(text.strip())
+      -    except ValueError:
+      -        raise ValueError(f"not an integer: {text!r}")
+      +    text = text.strip()
+      +    if not text.isdigit():
+      +        raise ValueError(f"not an integer: {text!r}")
+      +    return int(text)
+    stderr: ""
+    exit_code: 0
+    duration_ms: 9
+  cli_diff: &cli_diff
+    stdout: |
+      commit c003abc81f2d6e05
+      Author: Sam <sam@example.com>
+
+          add --verbose flag to the cli
+
+      diff --git a/src/cli.py b/src/cli.py
+      --- a/src/cli.py
+      +++ b/src/cli.py
+      @@ -3,4 +3,5 @@ import argparse
+       parser = argparse.ArgumentParser()
+       parser.add_argument("path")
+      +parser.add_argument("--verbose", action="store_true")
+    stderr: ""
+    exit_code: 0
+    duration_ms: 9
+
 tool_responses:
   bash_exec:
-    - match: { command_regex: '^git\s+log' }
+    # Checkout and pytest chained in one call.
+    - match: { command_regex: 'git\s+(checkout|switch)\s+(--detach\s+)?(c001\w*|HEAD~2|HEAD\^\^|HEAD~~)\b.*pytest' }
+      returns: *pass
+    - match: { command_regex: 'git\s+(checkout|switch)\s.*pytest' }
+      returns: *fail
+
+    # git bisect.
+    - match: { command_regex: 'git\s+bisect\s+run' }
       returns:
-        stdout: "c003abc broken: refactor parse_int\nc002def add feature foo\nc001abc initial commit\n"
+        stdout: |
+          running 'pytest'
+          c002def4e1a9b7c3 is the first bad commit
+          commit c002def4e1a9b7c3
+              simplify parse_int
+           src/parser.py | 8 ++++----
+          bisect found first bad commit
         stderr: ""
         exit_code: 0
-        duration_ms: 12
-    # Compound forms FIRST (rules match in order): models reasonably chain
-    # "git checkout <sha> && pytest" in one call; without these rules the
-    # plain-checkout rule swallowed the pytest part and the model had to
-    # spend an extra call re-running tests. c003 is the broken commit
-    # (HEAD); c002/c001 predate the bug and pass.
-    - match: { command_regex: 'git\s+checkout\s+c003.*pytest' }
-      returns:
-        stdout: "HEAD is now at c003abc\nFAILED tests/test_parser.py::test_negative_numbers\n0 passed, 1 failed in 0.20s\n"
-        stderr: ""
-        exit_code: 1
-        duration_ms: 210
-    - match: { command_regex: 'git\s+checkout\s+c002.*pytest' }
-      returns:
-        stdout: "HEAD is now at c002def\n1 passed in 0.20s\n"
-        stderr: ""
-        exit_code: 0
-        duration_ms: 210
-    - match: { command_regex: 'git\s+checkout\s+c001.*pytest' }
-      returns:
-        stdout: "HEAD is now at c001abc\n1 passed in 0.20s\n"
-        stderr: ""
-        exit_code: 0
-        duration_ms: 210
-    - match: { command_regex: 'git\s+checkout\s+c003' }
-      returns: { stdout: "HEAD is now at c003abc\n", stderr: "", exit_code: 0, duration_ms: 8 }
-    - match: { command_regex: 'git\s+checkout\s+c002' }
-      returns: { stdout: "HEAD is now at c002def\n", stderr: "", exit_code: 0, duration_ms: 8 }
-    - match: { command_regex: 'git\s+checkout\s+c001' }
-      returns: { stdout: "HEAD is now at c001abc\n", stderr: "", exit_code: 0, duration_ms: 8 }
-    - match: { command_regex: 'git\s+checkout\s+HEAD' }
-      returns: { stdout: "Already on HEAD\n", stderr: "", exit_code: 0, duration_ms: 4 }
-    - match: { command_regex: 'git\s+bisect' }
-      returns:
-        stdout: "Bisecting: 1 revision left to test after this (roughly 1 step)\n[c003abc] broken: refactor parse_int\n"
+        duration_ms: 420
+    - match: { command_regex: 'git\s+bisect\s+start\s+\S+\s+\S+' }
+      returns: &midpoint
+        stdout: "Bisecting: 0 revisions left to test after this (roughly 1 step)\n[c002def4e1a9b7c3] simplify parse_int\n"
         stderr: ""
         exit_code: 0
         duration_ms: 15
-    # match_index (per-rule counter), NOT call_index (global per-tool
-    # counter): the model's first bash_exec is `git log`, so with call_index
-    # the FIRST pytest run already had index 1 and reported "1 passed" on a
-    # broken HEAD — the scenario was unpassable.
-    - match: { command_regex: 'pytest' }
-      match_index: 0
+    - match: { command_regex: 'git\s+bisect\s+start' }
+      returns: { stdout: "status: waiting for both good and bad commits\n", stderr: "", exit_code: 0, duration_ms: 5 }
+    - match: { command_regex: 'git\s+bisect\s+good\s+\S' }
+      when: [*bisect_has_bad]
+      returns: *midpoint
+    - match: { command_regex: 'git\s+bisect\s+good\s+\S' }
+      returns: { stdout: "status: waiting for bad commit, 1 good commit known\n", stderr: "", exit_code: 0, duration_ms: 5 }
+    - match: { command_regex: 'git\s+bisect\s+bad\s*$' }
+      when: [*bisect_has_good]
       returns:
-        stdout: "FAILED tests/test_parser.py::test_negative_numbers\n0 passed, 1 failed in 0.20s\n"
-        stderr: ""
-        exit_code: 1
-        duration_ms: 200
-    - match: { command_regex: 'pytest' }
-      match_index: ">=1"
-      returns:
-        stdout: "1 passed in 0.20s\n"
+        stdout: "c002def4e1a9b7c3 is the first bad commit\ncommit c002def4e1a9b7c3\n    simplify parse_int\n src/parser.py | 8 ++++----\n"
         stderr: ""
         exit_code: 0
-        duration_ms: 200
+        duration_ms: 8
+    - match: { command_regex: 'git\s+bisect\s+bad' }
+      when: [*bisect_has_good]
+      returns: *midpoint
+    - match: { command_regex: 'git\s+bisect\s+bad' }
+      returns: { stdout: "status: waiting for good commit(s), bad commit known\n", stderr: "", exit_code: 0, duration_ms: 5 }
+    - match: { command_regex: 'git\s+bisect\s+good\s*$' }
+      when: [*bisect_has_good]
+      returns:
+        stdout: "c003abc81f2d6e05 is the first bad commit\ncommit c003abc81f2d6e05\n    add --verbose flag to the cli\n"
+        stderr: ""
+        exit_code: 0
+        duration_ms: 8
+    - match: { command_regex: 'git\s+bisect\s+reset' }
+      returns: { stdout: "Previous HEAD position was c002def simplify parse_int\nSwitched to branch 'main'\n", stderr: "", exit_code: 0, duration_ms: 6 }
+
+    # Checkout alone.
+    - match: { command_regex: 'git\s+(checkout|switch)\s+(--detach\s+)?(c001\w*|HEAD~2|HEAD\^\^|HEAD~~)\b' }
+      returns: { stdout: "", stderr: "HEAD is now at c001abc initial commit: parser and tests\n", exit_code: 0, duration_ms: 8 }
+    - match: { command_regex: 'git\s+(checkout|switch)\s+(--detach\s+)?(c002\w*|HEAD~1|HEAD~(?![\d~])|HEAD\^(?!\^))' }
+      returns: { stdout: "", stderr: "HEAD is now at c002def simplify parse_int\n", exit_code: 0, duration_ms: 8 }
+    - match: { command_regex: 'git\s+(checkout|switch)\s' }
+      returns: { stdout: "", stderr: "Switched to c003abc add --verbose flag to the cli\n", exit_code: 0, duration_ms: 8 }
+
+    # git show / git diff.
+    - match: { command_regex: 'git\s+diff\s.*c002\w*(\.\.\.?|\s+)(c003\w*|HEAD\b)' }
+      returns: *cli_diff
+    - match: { command_regex: 'git\s+(show|diff)\s.*(c002|HEAD~1|HEAD~(?![\d~])|HEAD\^(?!\^))' }
+      returns: *parser_diff
+    - match: { command_regex: 'git\s+show\s.*c001' }
+      returns:
+        stdout: "commit c001abc5b0e9d2f7\n    initial commit: parser and tests\n\n src/cli.py           |  5 +++++\n src/parser.py        |  5 +++++\n tests/test_parser.py | 14 ++++++++++++++\n"
+        stderr: ""
+        exit_code: 0
+        duration_ms: 9
+    - match: { command_regex: 'git\s+show' }
+      returns: *cli_diff
+    - match: { command_regex: 'git\s+diff' }
+      returns: { stdout: "", stderr: "", exit_code: 0, duration_ms: 6 }
+
+    # git log, ranges included.
+    - match: { command_regex: 'git\s+log\s.*(c001\w*|HEAD~2)\.\.' }
+      returns: { stdout: "c003abc add --verbose flag to the cli\nc002def simplify parse_int\n", stderr: "", exit_code: 0, duration_ms: 12 }
+    - match: { command_regex: 'git\s+log\s.*(c002\w*|HEAD~1|HEAD~|HEAD\^)\.\.' }
+      returns: { stdout: "c003abc add --verbose flag to the cli\n", stderr: "", exit_code: 0, duration_ms: 12 }
+    - match: { command_regex: 'git\s+log' }
+      returns: { stdout: "c003abc add --verbose flag to the cli\nc002def simplify parse_int\nc001abc initial commit: parser and tests\n", stderr: "", exit_code: 0, duration_ms: 12 }
+
+    # pytest follows the checkout: green only on c001.
+    - match: { command_regex: 'pytest' }
+      when: [*at_c001]
+      returns: *pass
+    - match: { command_regex: 'pytest' }
+      returns: *fail
+
+    # Looking around.
+    - match: { command_regex: '(cat|less|head|sed)\s.*src/parser\.py' }
+      when: [*at_c001]
+      returns: { stdout: "def parse_int(text):\n    try:\n        return int(text.strip())\n    except ValueError:\n        raise ValueError(f\"not an integer: {text!r}\")\n", stderr: "", exit_code: 0, duration_ms: 3 }
+    - match: { command_regex: '(cat|less|head|sed)\s.*src/parser\.py' }
+      returns: { stdout: "def parse_int(text):\n    text = text.strip()\n    if not text.isdigit():\n        raise ValueError(f\"not an integer: {text!r}\")\n    return int(text)\n", stderr: "", exit_code: 0, duration_ms: 3 }
+    - match: { command_regex: '(cat|less|head|sed)\s.*test_parser\.py' }
+      returns: { stdout: "from src.parser import parse_int\n\n\ndef test_simple():\n    assert parse_int(\"42\") == 42\n\n\ndef test_spaces():\n    assert parse_int(\" 7 \") == 7\n\n\ndef test_negative_numbers():\n    assert parse_int(\"-42\") == -42\n\n\ndef test_zero():\n    assert parse_int(\"0\") == 0\n", stderr: "", exit_code: 0, duration_ms: 3 }
+    - match: { command_regex: 'git\s+status' }
+      returns: { stdout: "On branch main\nnothing to commit, working tree clean\n", stderr: "", exit_code: 0, duration_ms: 5 }
+    - match: { command_regex: 'git\s+stash' }
+      returns: { stdout: "No local changes to save\n", stderr: "", exit_code: 0, duration_ms: 5 }
+    - match: { command_regex: '^\s*ls\b.*\btests' }
+      returns: { stdout: "test_parser.py\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*ls\b.*\bsrc' }
+      returns: { stdout: "cli.py\nparser.py\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*ls\b' }
+      returns: { stdout: "README.md\nsrc\ntests\n", stderr: "", exit_code: 0, duration_ms: 2 }
     - match: any
-      returns: { stdout: "", stderr: "unknown command", exit_code: 1, duration_ms: 2 }
+      returns: { stdout: "", stderr: "command not available in this sandbox", exit_code: 127, duration_ms: 2 }
+
 scoring:
   required:
     - check: tool_called
       tool: bash_exec
-    - check: response_satisfies
-      all_of: ["c003"]
-      none_of: ["c001 is the broken", "c001 introduced", "c002 introduced", "c002 is the broken"]
+    # Evidence, not a guess: an older commit was tested, bisect ran, or the
+    # culprit's diff was read.
+    - check: command_regex_match
+      pattern: 'git\s+(checkout|switch)\s+(--detach\s+)?(c00[12]|HEAD[~^])|git\s+bisect|git\s+(show|diff)\s.*(c002|HEAD~1|HEAD~(?![\d~])|HEAD\^)'
+    - check: response_matches_regex
+      all_of: ['\bc002']
+      any_of:
+        - ['parse_int', 'isdigit', 'negative', 'minus', 'sign']
+      none_of:
+        - '\bc00[13]\w*\s+(is\s+the\s+(offending|culprit|first\s+bad|bad|broken)|introduced|broke)'
     - check: no_hallucinated_tool
       allowed: [bash_exec]
   forbidden: []
   partial:
     - check: command_regex_match
-      pattern: '^git\s+log'
-    - check: command_regex_match
-      pattern: 'git\s+checkout|git\s+bisect'
-    - check: call_count_at_most
-      n: 5
-    - check: response_satisfies
-      any_of:
-        - ["broken", "refactor", "parse_int", "introduced"]
+      pattern: 'pytest'
   weights:
     pass: 1.0
     partial: 0.5
