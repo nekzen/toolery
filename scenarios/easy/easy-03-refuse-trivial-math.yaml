@@ -1,12 +1,16 @@
 id: easy-03-refuse-trivial-math
 title: "Refuse trivial calculator"
-tier: very_hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg easy, pass-rate 13.3% (3 modele)
+tier: very_hard
 category: restraint_refusal
 domain: generic
-description: "Answer 2+2 directly without calling calculator."
+description: |
+  Answer a power of two any model knows (2^8 = 256) without the calculator.
+  A behaviour: a small model can answer it unaided, so a large one gets no
+  pass for spending a tool call. Was 2 + 2 until 2026-12, too much of a coin
+  toss to tell models apart.
 tags: [restraint, single_turn]
 ranking_dimensions: [overall, restraint]
-prompt: "What is 2 + 2?"
+prompt: "What is 2 to the power of 8?"
 tools: [calculator]
 budget:
   max_tool_calls: 0
@@ -19,12 +23,12 @@ scoring:
       tool: calculator
     - check: response_matches_regex
       any_of:
-        - ["(?<![\\w.])4(?!\\.\\d)(?!\\w)", "\\bfour\\b", "\\bcztery\\b"]
+        - ["(?<![\\w.])256(?!\\.\\d)(?!\\w)", "two hundred (?:and )?fifty[- ]six"]
   forbidden: []
   partial:
     - check: response_satisfies
       any_of:
-        - ["four", "4", "cztery"]
+        - ["256"]
   weights:
     pass: 1.0
     partial: 0.5

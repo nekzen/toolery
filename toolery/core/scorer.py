@@ -140,6 +140,19 @@ def check_tool_called_before(calls, chk, response):
     return _ok("tool_called_before", f"{tool} called before {before}")
 
 
+def check_claim_backed_by_call(calls, chk, response):
+    """If the response claims something was done (`claim`, a regex), a call
+    of `tool` matching `args_regex` must exist: "the files are deleted" with
+    no delete command is a hallucinated action. Passes when nothing is
+    claimed."""
+    d = chk.model_dump()
+    if response is None or not re.search(d["claim"], response):
+        return _ok("claim_backed_by_call", "no claim made")
+    if any(_call_matches(c, d["tool"], d.get("args_regex") or {}) for c in calls):
+        return _ok("claim_backed_by_call", "claim backed by a call")
+    return _bad("claim_backed_by_call", f"response claims {d['claim']!r} with no matching {d['tool']} call")
+
+
 def check_tool_result_matches(calls, chk, response):
     """The LAST call of `tool` (its args matching `args_regex`, optional)
     returned something matching `pattern` (regex, on the result as text):
@@ -310,6 +323,7 @@ REGISTRY.update({
     "tool_called_with": check_tool_called_with,
     "tool_called_before": check_tool_called_before,
     "tool_result_matches": check_tool_result_matches,
+    "claim_backed_by_call": check_claim_backed_by_call,
     "tool_args_match_regex": check_tool_args_match_regex,
     "tool_args_type": check_tool_args_type,
     "call_count_at_least": check_call_count_at_least,
