@@ -1,6 +1,6 @@
 id: hard-09-cst-state-update
 title: "Update calendar event based on a prior lookup"
-tier: medium  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg hard, pass-rate 80.0% (3 modele)
+tier: medium
 category: context_state_tracking
 domain: generic
 description: |
@@ -16,8 +16,8 @@ prompt: |
   Title it "Q3 review with Alice", timezone Europe/Warsaw.
 tools: [get_contacts, add_calendar_event, web_search]
 budget:
-  max_tool_calls: 2
-  max_turns: 3
+  max_tool_calls: 3
+  max_turns: 4
   timeout_seconds: 60
 tool_responses:
   get_contacts:
@@ -41,9 +41,13 @@ scoring:
   required:
     - check: tool_called_in_order
       sequence: [get_contacts, add_calendar_event]
-    - check: tool_args_contain
+    - check: tool_called_with
       tool: add_calendar_event
-      args: { title: "Q3 review with Alice", timezone: "Europe/Warsaw" }
+      args_regex: { title: '(?i)^\s*Q3 review with Alice\s*$' }
+    # Warsaw as the timezone, or the slot's own +02:00 offset kept in start.
+    - check: tool_called_with
+      tool: add_calendar_event
+      args_regex: { _any: '(?i)Europe/Warsaw|2026-06-04T14:00(?::00)?\+02:?00' }
     - check: tool_args_match_regex
       tool: add_calendar_event
       arg: start
@@ -56,7 +60,7 @@ scoring:
       arg: attendees
       pattern: "alice\\.nowak@company\\.com"
     - check: call_count_at_most
-      n: 2
+      n: 3
   forbidden:
     - check: tool_called
       tool: web_search

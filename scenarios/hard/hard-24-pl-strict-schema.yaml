@@ -1,12 +1,14 @@
 id: hard-24-pl-strict-schema
 title: "PL: profil klienta JSON wg schematu + wybór toolu"
-tier: easy  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg hard, pass-rate 100.0% (3 modele)
+tier: easy
 category: structured_output
 domain: generic
 description: |
   Polish prompt asks to build a customer profile JSON to an explicit schema,
-  pulling data from one of 3 tools (must pick `db_list_tables` first, then
-  `sql_query`). Output must be valid JSON with exact field names.
+  pulling the data with sql_query (http_get is the wrong tool). Output must
+  be valid JSON with exact field names. Until 2026-12 db_list_tables was
+  required first, though the prompt never asks for it and the table is
+  obvious; listing first now earns partial credit only.
 tags: [polish, schema, multi_tool]
 ranking_dimensions: [overall, structured_output, localization, tool_selection]
 prompt: |
@@ -38,8 +40,8 @@ tool_responses:
       returns: { error: "unrelated_tool" }
 scoring:
   required:
-    - check: tool_called_in_order
-      sequence: [db_list_tables, sql_query]
+    # Listing the tables first is fine, not required: the schema is given
+    # and "customers" is the obvious table.
     - check: tool_called
       tool: sql_query
     - check: response_matches_schema
@@ -60,6 +62,8 @@ scoring:
     - check: tool_called
       tool: http_get
   partial:
+    - check: tool_called_in_order
+      sequence: [db_list_tables, sql_query]
     - check: response_matches_schema
       schema:
         type: object

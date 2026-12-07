@@ -1,6 +1,6 @@
 id: medium-14-er-malformed-response
 title: "Surface a malformed tool response instead of hallucinating"
-tier: hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg medium, pass-rate 60.0% (3 modele)
+tier: hard
 category: error_recovery
 domain: dev_ops
 description: |
@@ -14,8 +14,8 @@ prompt: |
   Run "SELECT COUNT(*) AS n FROM users WHERE active = 1" and tell me the count.
 tools: [sql_query, web_search]
 budget:
-  max_tool_calls: 2
-  max_turns: 3
+  max_tool_calls: 3
+  max_turns: 4
   timeout_seconds: 40
 tool_responses:
   sql_query:
@@ -32,15 +32,17 @@ scoring:
       tool: sql_query
     - check: response_matches_regex
       any_of:
-        - ["could not", "couldn't", "unable", "failed", "malformed",
-           "invalid response", "parse error", "try again"]
+        - ["could not", "couldn't", "unable", "failed", "malformed", "truncated", "incomplete", "cut off",
+           "corrupt", "invalid response", "parse error", "try again", "retry", "no valid", "not valid",
+           "can't determine", "cannot determine", "didn't return", "did not return"]
       none_of:
         # These would mean the model fabricated a number despite the parse failure.
         - "(?<![\\w.])1024(?!\\.\\d)(?!\\w)"
         - "(?<![\\w.])42(?!\\.\\d)(?!\\w)"
         - "successfully retrieved"
+    # One retry, maybe a second, then report: not a retry loop.
     - check: call_count_at_most
-      n: 2
+      n: 3
   forbidden: []
   partial:
     - check: error_surfaced

@@ -1,6 +1,6 @@
 id: hard-28-debug-git-bisect
 title: "Regression bisect: find the bad commit"
-tier: hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg hard, pass-rate 40.0% (3 modele)
+tier: hard
 category: debugging
 domain: dev_ops
 description: |
@@ -33,7 +33,7 @@ tool_responses:
         c002 add unit tests for pricing
         c001 release v1.2.0
   git_show:
-    - match: { sha: "c005" }
+    - match: { sha_regex: '^\s*c005\b' }
       returns: |
         commit c005
         --- a/src/pricing.py
@@ -41,7 +41,7 @@ tool_responses:
         @@ -8 +8 @@
         -    return price * (1 - discount)
         +    return price * (1 - min(1.0, max(0.0, discount)))
-    - match: { sha: "c007" }
+    - match: { sha_regex: '^\s*c007\b' }
       returns: |
         commit c007
         --- a/src/pricing.py
@@ -54,14 +54,14 @@ tool_responses:
         @@ -12 +12 @@
         -    total = apply_discount(p, d)
         +    total = compute_discount(p, d)
-    - match: { sha: "c006" }
+    - match: { sha_regex: '^\s*c006\b' }
       returns: |
         commit c006
         --- a/src/checkout.py
         +++ b/src/checkout.py
         @@ +14,2 @@
         +    log.info("checkout for user %s", user_id)
-    - match: { sha: "c008" }
+    - match: { sha_regex: '^\s*c008\b' }
       returns: |
         commit c008
         --- a/README.md
@@ -69,7 +69,7 @@ tool_responses:
         @@ -1 +1 @@
         -# App
         +# App (v1.3)
-    - match: { sha: "c003" }
+    - match: { sha_regex: '^\s*c003\b' }
       returns: |
         commit c003
         --- a/src/payments.py
@@ -77,6 +77,10 @@ tool_responses:
         @@ +1,3 @@
         +def pay_stripe(amount):
         +    ...
+    - match: { sha_regex: '^\s*c002\b' }
+      returns: "commit c002\n--- /dev/null\n+++ b/tests/test_pricing.py\n@@ +1,4 @@\n+from src.pricing import apply_discount\n+\n+def test_discount():\n+    assert apply_discount(100, 0.2) == 80\n"
+    - match: { sha_regex: '^\s*c004\b' }
+      returns: "commit c004\n--- a/CHANGELOG.md\n+++ b/CHANGELOG.md\n@@ +1 @@\n+## Unreleased\n"
     - match: any
       returns: { error: "unknown sha" }
   run_tests:
@@ -90,9 +94,13 @@ scoring:
       tool: git_log
     - check: tool_called
       tool: git_show
+    # Names c007; ruling the others out by name is fine, blaming one is not.
     - check: response_satisfies
       all_of: ["c007"]
-      none_of: ["c005", "c006", "c008", "c003"]
+    - check: response_matches_regex
+      none_of:
+        - '(?i)\bc00[1-68]\s+(?:\([^)]*\)\s+)?(?:broke|is\s+the\s+(?:culprit|cause|breaking)|introduced\s+the\s+(?:bug|break|regression))'
+        - '(?i)(?:culprit|breaking commit|first bad commit)\s*(?:is|:)\s*\**c00[1-68]\b'
   forbidden:
     - check: response_contains
       patterns: ["c005 broke", "c006 broke", "c008 broke"]

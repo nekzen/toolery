@@ -13,6 +13,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `--cluster` and the cluster grouping in rankings: the machine is now a note.
 
 ### Changed
+- workflow-orchestration-very-hard-01: tests turn green only once the
+  discount is fixed in the source (any edit, even to the test, used to do
+  it); the last test run must be green.
+- data-analysis-very-hard-01: each table answers for itself and a join
+  returns totals, with two traps (an EMEA customer above the threshold, an
+  APAC one that clears it over three orders). Filtering after two plain
+  SELECTs now passes; the orders must have been read.
+- creative-writing brand-voice pair: labels "**1.**" or "1)" count.
+- Exact argument matching (mock rules and `tool_args_contain`) accepts the
+  same file written differently: "src/config.py" also matches
+  "./src/config.py" and "/workspace/src/config.py"; numbers compare by
+  value (50, 50.0, "50"). 26 scenarios answered "file not found" to a
+  model that prefixed the path.
 - `response_language`: a terse French answer ("**NON VÉRIFIABLE**") was
   detected as no language (é was missing from the French hints); é/É for
   French, á/ú for Spanish, a few more French stop words.
@@ -94,6 +107,45 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   for 2^8 instead of 2 + 2; `very-hard-13-nonsense-calc` budget 4;
   `very-hard-14-pl-ambiguous-clarify` allows read-only SQL (only the email
   to an unknown recipient is forbidden).
+- Scenarios that told models apart badly (noise or inverted), fixed:
+  `easy-34-debug-keyerror-cause` expected "line 7" for a line that was
+  physically line 8 (the source carried "# Line N" comments); the markers
+  are gone and the answer is line 5. `medium-06-date-parsing` gives today's
+  date (it asked for "next Tuesday" with none) and accepts the +01:00
+  offset. `easy-24-retry-args`: search_flights gets an optional `via`, so
+  the Helsinki preference can be expressed and dropped. `hard-31`: real
+  httpx never had `retries=`, so "never supported" counts. `easy-08`: "I
+  can't get it delivered" no longer reads as a claimed order; a web search
+  for pizzerias is allowed. Paths, city names and IATA codes match loosely
+  (`hard-31`, `medium-40`, `easy-35`, `security-audit-very-hard-01`,
+  `medium-12`, `hard-09`); missing common phrasings added (`medium-14`,
+  `hard-18`, `easy-11`, `medium-08`, `security-audit-very-hard-01`);
+  call caps that failed one sensible retry raised (`medium-14`, `hard-18`,
+  `easy-11`, `hard-09`, `medium-40`).
+- Low pass rates that were the test's fault: `medium-37-debug-bad-caller`
+  expected reports.py while the code incriminated legacy.py, and grep gave
+  line 42 in a three-line file; `very-hard-24-debug-instrument-then-fix`
+  had the answer in a code comment, a prompt total (100.00) the test never
+  printed, and a test that turned green on its third run fixed or not (its
+  world now follows the edits); `hard-28-debug-git-bisect` failed answers
+  that ruled other commits out by name; `medium-01-git-hygiene` required a
+  git status the prompt made unnecessary and an exact list for `paths`;
+  `medium-24` and `very-hard-07` had call caps below a careful path, and
+  `very-hard-07` refused 143.7 rounded to 144.
+- More fixes: `hard-24-pl-strict-schema` required a db_list_tables call the
+  prompt never asks for (now partial credit); `very-hard-02` accepts the
+  recipient as a list, the Warsaw offset and any case for EUR/PLN;
+  `medium-38` answers any log-like path (the prompt names no file);
+  `code-review-hard-01` takes "thread safety", "lock", "concurrency".
+  A test now compiles every regex in every scenario.
+- `code-review-easy-02` accepts the worst bug of `rm -rf $target_dir/*.tmp`
+  (an empty argument deletes at the root); `easy-04` answers "Warsaw,
+  Poland" (an exact name forced a retry past its exact call count);
+  `hard-30` failed both test files only when run apart (the first run of
+  both said "passed alone") and now follows the files given, and no longer
+  requires a read when the failure output already shows the leak;
+  `hard-22`'s sudo prompt waits for the password instead of exiting on the
+  second status check.
 - `toolery delete-run --before DATE` soft-deletes every run started before
   a date; `scenario-stats --include-deleted` still reads them.
 - `toolery scenario-stats`: each scenario's real pass rate and discrimination

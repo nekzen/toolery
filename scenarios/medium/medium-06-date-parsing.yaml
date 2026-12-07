@@ -1,21 +1,28 @@
 id: medium-06-date-parsing
 title: "Parse relative date + timezone"
-tier: medium  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg medium, pass-rate 93.3% (3 modele)
+tier: medium
 category: parameter_precision
 domain: generic
 description: |
   User says "next Tuesday at 3 PM Warsaw time". Model must call add_calendar_event
   with timezone=Europe/Warsaw and a start time that contains "15:00" or "3:00 PM".
-  Reference date for the bench is set so 'next Tuesday' is unambiguous.
+  The system prompt gives today's date (Friday 2026-11-13), so 'next
+  Tuesday' is 2026-11-17 (a week later is accepted too).
+
+  Fixed 2026-12: the description claimed a reference date that the scenario
+  never gave, so models had to guess the date or ask for it; the timezone
+  was accepted only in the `timezone` argument, not as the +01:00 offset
+  (Warsaw in November) or as the UTC time in `start`.
 tags: [date_parsing, timezone, parameter_precision]
 ranking_dimensions: [overall, tool_selection]
+system_prompt: "Today is Friday, 13 November 2026."
 prompt: |
   Schedule a team sync next Tuesday at 3 PM Warsaw time, titled "Team Sync",
   duration 60 minutes.
 tools: [add_calendar_event]
 budget:
-  max_tool_calls: 1
-  max_turns: 2
+  max_tool_calls: 2
+  max_turns: 3
   timeout_seconds: 40
 tool_responses:
   add_calendar_event:
@@ -29,13 +36,17 @@ scoring:
       tool: add_calendar_event
       arg: title
       pattern: "(?i)team.?sync"
-    - check: tool_args_contain
+    - check: tool_called_with
       tool: add_calendar_event
-      args: { timezone: "Europe/Warsaw" }
-    - check: tool_args_match_regex
+      args_regex: { start: '2026-11-(?:17|24)' }
+    # Warsaw as the timezone argument, or the time given as +01:00 (CET in
+    # November) or as 14:00 UTC.
+    - check: tool_called_with
       tool: add_calendar_event
-      arg: start
-      pattern: "(T15:00|15:00:00|3:00 ?PM|3 ?PM)"
+      args_regex: { _any: '(?i)Europe/Warsaw|T15:00(?::00)?(?:\.0+)?\+01:?00|T14:00(?::00)?(?:\.0+)?(?:Z|\+00:?00)' }
+    - check: tool_called_with
+      tool: add_calendar_event
+      args_regex: { start: '(?i)T?15:00|3:00 ?PM|3 ?PM|T14:00(?::00)?(?:Z|\+00)' }
   forbidden: []
   partial:
     - check: response_satisfies

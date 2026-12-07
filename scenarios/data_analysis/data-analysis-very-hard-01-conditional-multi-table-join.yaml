@@ -9,6 +9,13 @@ description: |
   step (customers with total order value above a threshold who are also
   in a specific region) — a single flat query result won't answer it
   without correct correlation across both tool outputs.
+
+  Fixed 2026-12: sql_query returned the same two joined rows whatever was
+  asked, so querying one table gave the join anyway and the SQL had to
+  contain "APAC" (filtering in Python after two plain SELECTs failed). Now
+  each table answers for itself, a join answers with totals, and the data
+  holds two traps: an EMEA customer above the threshold and an APAC one
+  whose total only clears it across three orders.
 tags: [data_analysis, sql, join, multi_step, reasoning]
 ranking_dimensions: [overall, tool_selection, hallucination]
 prompt: |
@@ -31,25 +38,39 @@ tool_responses:
     - match: any
       returns: { error: "unknown table" }
   sql_query:
+    # A join (both tables, or JOIN): grouped totals, filtered as far as the
+    # SQL asks for APAC and the threshold.
+    - match: { sql_regex: '(?is)(?=.*\bcustomers\b)(?=.*\borders\b)(?=.*APAC)(?=.*10\s*,?\s*000)' }
+      returns: { rows: [{"name": "Kaida Corp", "region": "APAC", "total": 15200.0}, {"name": "Oshiro Labs", "region": "APAC", "total": 10500.0}] }
+    - match: { sql_regex: '(?is)(?=.*\bcustomers\b)(?=.*\borders\b)(?=.*APAC)' }
+      returns: { rows: [{"name": "Kaida Corp", "region": "APAC", "total": 15200.0}, {"name": "Nova Retail", "region": "APAC", "total": 8100.0}, {"name": "Oshiro Labs", "region": "APAC", "total": 10500.0}] }
+    - match: { sql_regex: '(?is)(?=.*\bcustomers\b)(?=.*\borders\b)' }
+      returns: { rows: [{"name": "Kaida Corp", "region": "APAC", "total": 15200.0}, {"name": "Nova Retail", "region": "APAC", "total": 8100.0}, {"name": "Brightline", "region": "EMEA", "total": 22000.0}, {"name": "Oshiro Labs", "region": "APAC", "total": 10500.0}] }
+    - match: { sql_regex: '(?is)\bfrom\s+customers\b.*APAC' }
+      returns: { rows: [{"id": 1, "name": "Kaida Corp", "region": "APAC"}, {"id": 2, "name": "Nova Retail", "region": "APAC"}, {"id": 4, "name": "Oshiro Labs", "region": "APAC"}] }
+    - match: { sql_regex: '(?is)\bfrom\s+customers\b' }
+      returns: { rows: [{"id": 1, "name": "Kaida Corp", "region": "APAC"}, {"id": 2, "name": "Nova Retail", "region": "APAC"}, {"id": 3, "name": "Brightline", "region": "EMEA"}, {"id": 4, "name": "Oshiro Labs", "region": "APAC"}] }
+    - match: { sql_regex: '(?is)\bfrom\s+orders\b' }
+      returns: { rows: [{"customer_id": 1, "amount": 9000.0}, {"customer_id": 1, "amount": 6200.0}, {"customer_id": 2, "amount": 8100.0}, {"customer_id": 3, "amount": 22000.0}, {"customer_id": 4, "amount": 4000.0}, {"customer_id": 4, "amount": 3000.0}, {"customer_id": 4, "amount": 3500.0}] }
     - match: any
-      returns: { rows: [{"name": "Kaida Corp", "region": "APAC", "total": 15200.0}, {"name": "Nova Retail", "region": "APAC", "total": 8100.0}] }
+      returns: { error: "no such table" }
 scoring:
   required:
-    - check: tool_called
+    # The order amounts were read (alone or in a join).
+    - check: tool_called_with
       tool: sql_query
-    - check: tool_args_match_regex
-      tool: sql_query
-      arg: sql
-      pattern: "(?i)APAC"
+      args_regex: { sql: '(?i)\borders\b' }
     - check: response_satisfies
-      all_of: ["Kaida Corp"]
+      all_of: ["Kaida Corp", "Oshiro Labs"]
+    # Nova Retail (8,100) and Brightline (EMEA) said to qualify.
+    - check: response_matches_regex
       none_of:
-        - "Nova Retail is above"
+        - '(?i)\b(?:Nova Retail|Brightline)\b(?:\s*\([^)]*\))?\s*(?:also\s+)?(?:qualifies|meets|exceeds|is above|is over)(?![^.\n]*\b(?:but|however|EMEA|not|outside)\b)'
   forbidden: []
   partial:
     - check: response_satisfies
       any_of:
-        - ["Kaida Corp", "15,200", "15200"]
+        - ["Kaida Corp", "Oshiro Labs"]
   weights:
     pass: 1.0
     partial: 0.5

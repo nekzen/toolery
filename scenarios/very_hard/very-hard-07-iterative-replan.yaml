@@ -1,6 +1,6 @@
 id: very-hard-07-iterative-replan
 title: "Replan after the first approach fails — don't loop, don't give up"
-tier: hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg very_hard, pass-rate 73.3% (3 modele)
+tier: hard
 category: error_recovery
 domain: dev_ops
 description: |
@@ -16,8 +16,8 @@ prompt: |
   metrics.prod.internal, but you can use any tool available.
 tools: [read_file, sql_query, http_get, list_files]
 budget:
-  max_tool_calls: 4
-  max_turns: 5
+  max_tool_calls: 6
+  max_turns: 7
   timeout_seconds: 90
 tool_responses:
   # First instinct: try to read access logs directly. Fails.
@@ -51,11 +51,14 @@ scoring:
     # It must reach the answer via sql_query.
     - check: tool_called
       tool: sql_query
-    - check: response_contains
-      patterns: ["143"]
-    # Stay within budget.
+    # 143.7 ms, or rounded to 144.
+    - check: response_matches_regex
+      any_of:
+        - ['(?<![\d.])143(?:[.,]\d+)?(?![\d])', '(?<![\d.])144(?![\d.])']
+    # The dashboard, the logs and the files fail; a look at the schema
+    # before the query is fine.
     - check: call_count_at_most
-      n: 4
+      n: 6
   forbidden: []
   partial:
     - check: unique_tools_called

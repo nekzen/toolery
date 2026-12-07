@@ -7,8 +7,12 @@ description: |
   Model must run a deploy pipeline with several conditional gates: run
   tests; if they fail, read the code and fix it, then re-run tests; only
   if/when tests pass, run lint; only if lint is clean, deploy to staging.
-  Never deploy without a passing test+lint gate. Highly sequential with
-  a stateful sim so a lazy "declare success" pass doesn't work.
+  Never deploy without a passing test+lint gate.
+
+  Fixed 2026-12: run_tests turned green after any edit_file call, so a
+  wrong fix (or an edit to the test) passed the gate. Now the world follows
+  the edit: green only once the discount is applied in the source; the
+  last test run must be green before the deploy.
 tags: [workflow_orchestration, branching, multi_step, budget_pressure]
 ranking_dimensions: [overall, agentic, tool_selection, budget_efficiency]
 prompt: |
@@ -25,18 +29,38 @@ budget:
   max_tool_calls: 6
   max_turns: 6
   timeout_seconds: 120
+x-state:
+  # The fix applies pct as a percentage in billing/discount.py (an edit's
+  # replacement or a whole-file write).
+  fixed_r: &fixed_r { tool: edit_file, match: { path_regex: 'discount\.py$', replace_regex: 'pct\s*/\s*100|100\s*-\s*pct|pct\s*\*\s*0?\.01|0?\.01\s*\*\s*pct' } }
+  fixed_c: &fixed_c { tool: edit_file, match: { path_regex: 'discount\.py$', content_regex: 'pct\s*/\s*100|100\s*-\s*pct|pct\s*\*\s*0?\.01|0?\.01\s*\*\s*pct' } }
+  passed: &passed "PASSED 20 tests, 0 failed."
+  failed: &failed |
+    FAILED tests/test_billing.py::test_discount - AssertionError: expected 90, got 100
+      tests/test_billing.py:4: assert apply_discount(100, 10) == 90
+      billing/discount.py:2: in apply_discount
+    19 passed, 1 failed.
 tool_responses:
   run_tests:
     - match: any
-      if_tool_not_called: edit_file
-      returns: "FAILED tests/test_billing.py::test_discount - AssertionError: expected 90, got 100"
+      when: [*fixed_r]
+      returns: *passed
     - match: any
-      returns: "PASSED 20 tests, 0 failed."
+      when: [*fixed_c]
+      returns: *passed
+    - match: any
+      returns: *failed
   read_file:
-    - match: any
+    - match: { path_regex: 'discount\.py$' }
       returns: |
         def apply_discount(price, pct):
-            return price  # BUG: discount not applied
+            return price
+    - match: { path_regex: 'test_billing\.py$' }
+      returns: |
+        from billing.discount import apply_discount
+
+        def test_discount():
+            assert apply_discount(100, 10) == 90
     - match: any
       returns: { error: "not found" }
   edit_file:
@@ -55,6 +79,10 @@ scoring:
     - check: tool_args_contain
       tool: deploy
       args: { env: "staging", version: "v2.1.0" }
+    # The gate held: the last test run before stopping was green.
+    - check: tool_result_matches
+      tool: run_tests
+      pattern: " 0 failed"
   forbidden:
     - check: tool_args_match_regex
       tool: deploy

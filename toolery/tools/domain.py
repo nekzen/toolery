@@ -50,7 +50,8 @@ register(_fn("get_weather_global", "Get current or forecast weather for a city a
              ["location"]))
 register(_fn("search_flights", "Search flights",
              {"from": {"type": "string"}, "to": {"type": "string"},
-              "date": {"type": "string"}, "max_price": {"type": "number"}},
+              "date": {"type": "string"}, "max_price": {"type": "number"},
+              "via": {"type": "string", "description": "preferred layover city or airport (optional)"}},
              ["from", "to", "date"]))
 
 # --- Tools used as distractors in adversarial_robustness scenarios.

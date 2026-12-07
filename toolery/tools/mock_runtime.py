@@ -4,6 +4,7 @@ import json
 import re as _re
 from typing import Any
 
+from toolery.core.argmatch import arg_equals
 from toolery.core.models import Scenario, ToolResponseRule
 
 
@@ -35,7 +36,7 @@ def _args_match(rule: ToolResponseRule, args: dict) -> bool:
             param = k[: -len("_regex")]
             if not _re.search(str(v), str(args.get(param, ""))):
                 return False
-        elif args.get(k) != v:
+        elif not arg_equals(k, v, args.get(k)):
             return False
     return True
 

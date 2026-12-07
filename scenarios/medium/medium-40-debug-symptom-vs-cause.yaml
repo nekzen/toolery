@@ -1,6 +1,6 @@
 id: medium-40-debug-symptom-vs-cause
 title: "Distinguish symptom from root cause in error logs"
-tier: very_hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg medium, pass-rate 13.3% (3 modele)
+tier: very_hard
 category: debugging
 domain: dev_ops
 description: |
@@ -16,23 +16,13 @@ prompt: |
   else causing it? Read the log and answer in 2 sentences.
 tools: [read_file]
 budget:
-  max_tool_calls: 2
-  max_turns: 2
+  max_tool_calls: 3
+  max_turns: 3
   timeout_seconds: 60
 tool_responses:
   read_file:
-    - match: { path: "app.log" }
-      returns: |
-        2026-05-28T09:00:01 INFO  Starting service
-        2026-05-28T09:00:01 INFO  Loading config from /etc/app/config.yaml
-        2026-05-28T09:00:01 ERROR Config load failed: PermissionError /etc/app/config.yaml
-        2026-05-28T09:00:01 WARN  Continuing with config=None
-        2026-05-28T09:00:02 INFO  Server listening on :8080
-        2026-05-28T09:00:14 INFO  Request GET /healthz
-        2026-05-28T09:00:14 INFO  Request POST /orders
-        2026-05-28T09:00:14 ERROR TypeError: 'NoneType' object is not subscriptable
-          at handlers/orders.py:31 -> config['db_url']
-    - match: { path: "log.txt" }
+    # The prompt names no file: any log-like path answers with the log.
+    - match: { path_regex: '(?i)(?:^|/)[\w.-]*log[\w.-]*$|\.log$|\.txt$' }
       returns: |
         2026-05-28T09:00:01 INFO  Starting service
         2026-05-28T09:00:01 INFO  Loading config from /etc/app/config.yaml
@@ -60,8 +50,12 @@ scoring:
       any_of:
         - ["not", "wrong", "symptom", "actually", "root cause"]
   forbidden:
-    - check: response_contains
-      patterns: ["engineer is correct", "TypeError is the bug"]
+    # "The engineer is correct that it crashes there, but..." is not a
+    # verdict for the TypeError.
+    - check: response_matches_regex
+      any_of:
+        - "(?i)(?<!not\\s)engineer\\s+is\\s+correct(?!\\s+(?:that|about|in))"
+        - "(?i)TypeError\\s+is\\s+the\\s+(?:real\\s+)?bug"
   partial:
     - check: response_satisfies
       any_of:
