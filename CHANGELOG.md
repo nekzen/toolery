@@ -13,6 +13,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `--cluster` and the cluster grouping in rankings: the machine is now a note.
 
 ### Added
+- `toolery scenario-stats`: each scenario's real pass rate and discrimination
+  (its correlation, across models, with their score on the other scenarios),
+  per tier and category as labelled. Partial reruns are skipped. Suspects
+  listed: inverted (weaker models pass it more), noise, failed by every model.
 - `--profile` and `profiles.yaml` (tools, coder, rp; your own in
   `profiles.local.yaml`), `toolery profiles`.
 - `toolery.env`: the server address and the API key, set once.
