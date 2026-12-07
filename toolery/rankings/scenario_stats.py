@@ -3,6 +3,9 @@
 For each scenario of a profile, over each model's latest complete run:
 
 - p: its pass rate, the mean of the models' pass rates on it;
+- c: its correctness, the same without the tool-call budget (the work the
+  model would have done uncut). c well above p: the budget, not the task,
+  is what fails the models;
 - disc (discrimination): the correlation, across models, between passing
   this scenario and the model's score on the *other* scenarios. Near +1: the
   stronger models pass it and the weaker fail it. Near 0: it says nothing
@@ -31,6 +34,7 @@ class ScenarioStat:
     tier: str
     models: int                    # models that ran it
     p: float                       # mean pass rate over those models
+    c: float | None                # mean correctness (budget-free), when recorded
     disc: float | None             # None when every model scored the same
     failures: Counter = field(default_factory=Counter)   # failure kind -> models
 
@@ -38,6 +42,8 @@ class ScenarioStat:
     def verdict(self) -> str:
         if self.p == 1.0:
             return "all pass"
+        if self.c is not None and self.c - self.p >= 0.3:
+            return "budget"
         if self.p == 0.0:
             return "all fail"
         if self.disc is None:
@@ -83,7 +89,7 @@ def scenario_stats(runs: list[RunScore], meta: dict[str, tuple[str, str]]) -> li
     at least one run holds."""
     out = []
     for sid, (cat, tier) in meta.items():
-        xs, rest = [], []
+        xs, rest, cs = [], [], []
         failures: Counter = Counter()
         for r in runs:
             if sid not in r.by_scenario:
@@ -95,10 +101,13 @@ def scenario_stats(runs: list[RunScore], meta: dict[str, tuple[str, str]]) -> li
             rest.append((r.passed - passed) / (r.trials - trials))
             if failure:
                 failures[failure] += 1
+            if sid in r.correct_by_scenario:
+                cs.append(r.correct_by_scenario[sid])
         if not xs:
             continue
         out.append(ScenarioStat(scenario_id=sid, category=cat, tier=tier, models=len(xs),
-                                p=sum(xs) / len(xs), disc=_pearson(xs, rest), failures=failures))
+                                p=sum(xs) / len(xs), c=sum(cs) / len(cs) if cs else None,
+                                disc=_pearson(xs, rest), failures=failures))
     return out
 
 

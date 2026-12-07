@@ -16,7 +16,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `toolery scenario-stats`: each scenario's real pass rate and discrimination
   (its correlation, across models, with their score on the other scenarios),
   per tier and category as labelled. Partial reruns are skipped. Suspects
-  listed: inverted (weaker models pass it more), noise, failed by every model.
+  listed: budget (correctness at least 30 points above the pass rate: the
+  tool-call budget, not the task, fails the models), inverted (weaker models
+  pass it more), noise, failed by every model.
 - `--profile` and `profiles.yaml` (tools, coder, rp; your own in
   `profiles.local.yaml`), `toolery profiles`.
 - `toolery.env`: the server address and the API key, set once.

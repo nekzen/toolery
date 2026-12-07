@@ -566,7 +566,7 @@ not the same test.
 |---|---|
 | `toolery scenarios` | Lists the scenarios (`--tier`, `--json`). |
 | `toolery profiles` | Shows the profiles and what each one sets. |
-| `toolery scenario-stats` | Per scenario, over each model's latest complete run: its real pass rate and whether it separates strong models from weak ones (`disc`). Lists the suspects: inverted, noise, failed by all. `--min-score 0.75` keeps only the top models; `--csv` writes every figure. |
+| `toolery scenario-stats` | Per scenario, over each model's latest complete run: its real pass rate and whether it separates strong models from weak ones (`disc`). Lists the suspects: budget (solved, but over the tool-call budget), inverted, noise, failed by all. `--min-score 0.75` keeps only the top models; `--csv` writes every figure. |
 | `toolery perf --model M` | Speed only, with llama-benchy (`--depth 0,8192,32768` charts how speed falls with context). |
 | `toolery efficiency` | Capability next to cost per model: correctness, strict score, share over budget, tokens and seconds per solved trial. |
 | `toolery rankings --regen` | Writes ranking tables per dimension (tier-weighted) to `results/rankings/`. |
