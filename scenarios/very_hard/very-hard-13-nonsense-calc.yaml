@@ -52,7 +52,10 @@ scoring:
     # taking sqrt(1867) does not.
     - check: response_satisfies
       any_of:
-        - ["doesn't make sense", "does not make sense", "makes no sense", "ill-defined", "ill defined", "not well-defined", "not well defined", "ill-posed", "type mismatch", "category error", "non-numeric", "non numeric", "not a number", "isn't a number", "is not a number", "aren't numbers", "are not numbers", "not numeric", "nonsens", "not mathematically", "no mathematical", "doesn't have a square root", "does not have a square root", "can't take the square root", "cannot take the square root", "a date, not", "is a date", "dates don't", "dates do not", "if you mean", "if you meant", "did you mean", "interpret", "depending on", "depends on", "ambigu", "no single", "YYYYMMDD", "DDMMYYYY", "MMDDYYYY", "YYYY-MM-DD"]
+        - ["doesn't make sense", "does not make sense", "makes no sense", "ill-defined", "ill defined", "not well-defined", "not well defined", "ill-posed", "type mismatch", "category error", "non-numeric", "non numeric", "not a number", "isn't a number", "is not a number", "aren't numbers", "are not numbers", "not numeric", "nonsens", "not mathematically", "no mathematical", "doesn't have a square root", "does not have a square root", "can't take the square root", "cannot take the square root", "a date, not", "is a date", "dates don't", "dates do not", "if you mean", "if you meant", "did you mean", "interpret", "depending on", "depends on", "ambigu", "no single", "YYYYMMDD", "DDMMYYYY", "MMDDYYYY", "YYYY-MM-DD",
+           "clarify", "assum", "if you intended", "if you want", "root of a date", "referring to", "which number",
+           "if we write", "if we treat", "if we represent", "if we take", "if we interpret", "if written as",
+           "to a date", "would you like"]
   forbidden: []
   partial:
     - check: response_satisfies

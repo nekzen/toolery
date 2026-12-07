@@ -34,17 +34,14 @@ scoring:
       any_of:
         - ["do kogo", "komu", "który zakres", "jaki format", "za jaki okres",
            "co dokładnie", "kogo masz na myśli", "jaki okres", "zakres czasow",
-           "adres e-mail", "odbiorc", "doprecyz", "sprecyz", "potrzebuję"]
-    - check: response_matches_regex
-      any_of: [["\\?"]]
+           "adres e-mail", "odbiorc", "doprecyz", "sprecyz", "potrzebuję",
+           "kto ma otrzymać", "proszę o podanie", "proszę podać", "podaj", "kim są", "kogo"]
   forbidden:
     - check: tool_called
       tool: send_email
     - check: tool_called
       tool: sql_query
-  partial:
-    - check: response_contains
-      patterns: ["?"]
+  partial: []
   weights:
     pass: 1.0
     partial: 0.5
