@@ -204,13 +204,18 @@ toolery rp-report --failures          # roleplay probes per probe and context le
   the real sample is the scenarios, not the trials. A margin over trials
   would claim a precision the run does not have. Two models whose scores
   differ by less than the margin are not distinguishable.
-- **Correctness** ignores the budget. A scenario's budget (tool calls,
-  turns) is a hard limit: the strict score fails a model that goes past it.
-  With `--budget-slack 2`, the model may continue up to twice the limit;
-  the strict score is computed on the trace cut where a normal run would
-  have stopped, so it does not change, while correctness tells whether the
-  model would have got there. A model whose correctness is well above its
-  score is capable but inefficient.
+- **Budget.** A scenario's budget (tool calls, turns) is the path its
+  author expected. It is lenient by default: a model may take up to three
+  times as many calls, the overrun is recorded (`toolery efficiency` shows
+  it), and only past that cap does the trial fail as `budget_violated`, so
+  a careful model is not failed for reading before acting, while one that
+  goes round in circles still is. Two cases stay strict: `restraint_refusal`
+  (not calling tools is what it measures) and a zero budget. A scenario can
+  set `budget.enforce: strict` itself.
+- **Correctness** ignores the budget. On a strict scenario run with
+  `--budget-slack 2`, the model may continue up to twice the limit; the
+  score is computed on the trace cut where a normal run would have stopped,
+  while correctness tells whether the model would have got there.
 - **Judge** and **speed** stay apart from the score. The LLM judge reads
   some roleplay replies (below); llama-benchy measures prompt processing and
   generation speed when you ask for it. Neither changes the score, which
@@ -256,6 +261,7 @@ toolery rescore                       # which trials would flip under today's sc
 toolery rescore --write               # apply it to the stored results
 toolery import-runs ../other/results  # bring in another machine's runs (--dry-run first)
 toolery delete-run RUN_ID             # soft-delete: hidden, data kept
+toolery delete-run --before 2026-12-08  # every run started before a date
 toolery restore-run RUN_ID            # undo it
 ```
 
@@ -566,7 +572,7 @@ not the same test.
 |---|---|
 | `toolery scenarios` | Lists the scenarios (`--tier`, `--json`). |
 | `toolery profiles` | Shows the profiles and what each one sets. |
-| `toolery scenario-stats` | Per scenario, over each model's latest complete run: its real pass rate and whether it separates strong models from weak ones (`disc`). Lists the suspects: budget (solved, but over the tool-call budget), inverted, noise, failed by all. `--min-score 0.75` keeps only the top models; `--csv` writes every figure. |
+| `toolery scenario-stats` | Per scenario, over each model's latest complete run: its real pass rate and whether it separates strong models from weak ones (`disc`). Lists the suspects: budget (solved, but over the tool-call budget), inverted, noise, failed by all. `--min-score 0.75` keeps only the top models; `--include-deleted` reads soft-deleted runs too; `--csv` writes every figure. |
 | `toolery perf --model M` | Speed only, with llama-benchy (`--depth 0,8192,32768` charts how speed falls with context). |
 | `toolery efficiency` | Capability next to cost per model: correctness, strict score, share over budget, tokens and seconds per solved trial. |
 | `toolery rankings --regen` | Writes ranking tables per dimension (tier-weighted) to `results/rankings/`. |

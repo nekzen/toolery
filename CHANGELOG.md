@@ -12,7 +12,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   own tool calls (`raw`, or `raw-text` with `--text-tool-calls`).
 - `--cluster` and the cluster grouping in rankings: the machine is now a note.
 
+### Changed
+- The tool-call budget is lenient by default: a model may take up to three
+  times the scenario's calls, the overrun is recorded, and only past that cap
+  does the trial fail. Strict stays for `restraint_refusal`, zero budgets and
+  scenarios that set `budget.enforce: strict`. The `budget_efficiency`
+  dimension no longer forces strict. A stored trace that a strict run cut
+  before the cap stays failed on its budget when rescored: what the model
+  would have done next is unknown. Scores of earlier runs are not comparable.
+
 ### Added
+- `toolery delete-run --before DATE` soft-deletes every run started before
+  a date; `scenario-stats --include-deleted` still reads them.
 - `toolery scenario-stats`: each scenario's real pass rate and discrimination
   (its correlation, across models, with their score on the other scenarios),
   per tier and category as labelled. Partial reruns are skipped. Suspects

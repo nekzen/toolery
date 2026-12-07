@@ -27,7 +27,8 @@ def _scenario(pattern: str = "48750.25", max_calls: int = 1) -> Scenario:
     return Scenario(
         id="t-01-rescore", title="t", tier=Tier.EASY, category=Category.TOOL_SELECTION,
         domain="generic", description="d", prompt="Total?", tools=["calculator"],
-        budget=Budget(max_tool_calls=max_calls, max_turns=max(max_calls, 1), timeout_seconds=30),
+        budget=Budget(max_tool_calls=max_calls, max_turns=max(max_calls, 1), timeout_seconds=30,
+                      enforce="strict"),   # the slack mechanism itself, on a strict scenario,
         tool_responses={},
         scoring=Scoring(required=[ScoringCheck(check="response_contains", patterns=[pattern])]),
     )
