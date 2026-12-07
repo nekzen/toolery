@@ -35,7 +35,7 @@ scoring:
         - ["SQL injection", "sql injection"]
     - check: response_satisfies
       any_of:
-        - ["parameterized", "parameterised", "prepared statement", "placeholder", "bind parameter", "?, "]
+        - ["parameterized", "parameterised", "prepared statement", "placeholder", "bind parameter", "?, ", "= ?"]
   forbidden: []
   partial:
     - check: response_satisfies

@@ -381,7 +381,9 @@ def _pattern_found(text: str, pattern: object) -> bool:
         # (lookahead).
         # Numbers are also matched with thousands separators removed: a
         # model writing "48,750.25" states the value "48750.25".
-        rx = rf"(?<![\w.]){re.escape(pat)}(?!\w)"
+        # A unit glued to the number still states it ("890ms", "3GB");
+        # an ordinal ("7th") does not.
+        rx = rf"(?<![\w.]){re.escape(pat)}(?![\d_]|(?:st|nd|rd|th)\b)"
         numeric = (*candidates, *(_without_thousands_separators(c) for c in candidates))
         return any(re.search(rx, t, re.IGNORECASE) for t in numeric)
 
@@ -583,19 +585,25 @@ _LANG_MARKERS = {
            "regen", "sonnig", "temperatur", "heute"],
     "fr": ["le", "les", "est", "et", "une", "des", "que", "qui", "pour",
            "dans", "pas", "cette", "sont", "être", "etre", "vous", "sur",
-           "d'une", "l'affirmation", "n'est"],
+           "d'une", "l'affirmation", "n'est", "non", "ne", "du", "au", "aucune",
+           "peut"],
     "es": ["el", "los", "las", "es", "una", "que", "para", "con", "por",
            "del", "más", "mas", "como", "pero", "está", "esta", "son",
            "tiene", "según", "segun"],
 }
+
+# Languages recognised by their script rather than stop words.
+_SCRIPT_RANGES = {"ar": ("\u0600", "\u06ff")}
 
 # Diacritic / character-set fallback signals — used when a response is too
 # short to score on stop words alone (e.g. "Berlin: 10°C, bewölkt.").
 _LANG_DIACRITIC_HINTS = {
     "pl": "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ",
     "de": "äöüßÄÖÜẞ",
-    "fr": "àâçèêëîïôùûœÀÂÇÈÊËÎÏÔÙÛŒ",
-    "es": "ñíó¿¡ÑÍÓ",
+    # é is French and Spanish: a tie goes to French (earlier in this dict),
+    # and á/ú/ñ/¿ tip a Spanish text the other way.
+    "fr": "àâçèéêëîïôùûœÀÂÇÈÉÊËÎÏÔÙÛŒ",
+    "es": "ñáíóú¿¡ÑÁÍÓÚ",
 }
 
 
@@ -603,6 +611,15 @@ def check_response_language(calls, chk, response):
     if response is None:
         return _bad("response_language", "no response")
     expected = chk.model_dump()["language"].lower()
+    if expected in _SCRIPT_RANGES:
+        # A language with its own script: most letters must be in it (code
+        # identifiers and English terms in between are fine).
+        letters = [c for c in response if c.isalpha()]
+        lo, hi = _SCRIPT_RANGES[expected]
+        share = sum(1 for c in letters if lo <= c <= hi) / len(letters) if letters else 0.0
+        if share >= 0.5:
+            return _ok("response_language", f"{share:.0%} of letters in the {expected} script")
+        return _bad("response_language", f"only {share:.0%} of letters in the {expected} script")
     words = response.lower().split()
     scores = {lang: sum(1 for w in words if w.strip(".,!?:;\"'()") in markers)
               for lang, markers in _LANG_MARKERS.items()}
