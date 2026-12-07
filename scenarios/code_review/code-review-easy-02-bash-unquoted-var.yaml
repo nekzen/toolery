@@ -34,7 +34,11 @@ scoring:
         - ["quote", "quoting", "unquoted"]
     - check: response_satisfies
       any_of:
-        - ["word splitting", "word-splitting", "globbing", "spaces in", "unintended files", "wildcard expansion"]
+        # Word splitting, or the worse one: an empty $1 turns it into
+        # rm -rf /*.tmp at the filesystem root.
+        - ["word splitting", "word-splitting", "globbing", "spaces in", "unintended files", "wildcard expansion",
+           "empty", "unset", "no argument", "not provided", "/*.tmp", "root directory", "filesystem root",
+           "set -u", "${1:?", "${target_dir:?", "-z "]
   forbidden: []
   partial:
     - check: response_satisfies

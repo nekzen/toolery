@@ -176,3 +176,23 @@ def test_h28_ruling_out_by_name_is_fine(final, ok):
 def test_m01_add_only_the_new_file(paths, ok):
     calls = [("git_add", {"paths": paths}), ("git_commit", {"message": "Add src/utils.py with shared helpers"})]
     assert (_play("medium-01-git-hygiene", calls, "Committed src/utils.py only.").status == "pass") is ok
+
+
+def test_h22_sudo_waits_for_the_password():
+    from tests.scenarios.test_scenario_plays import SCENARIOS
+    from toolery.tools.mock_runtime import MockToolRuntime
+    m = MockToolRuntime(SCENARIOS["hard-22-term-interactive-sudo"])
+    m.respond("process_start", {"command": "sudo apt-get install -y jq"})
+    assert m.respond("process_status", {"pid": 4242})[0]["state"] == "running"
+    assert m.respond("process_status", {"pid": 4242})[0]["state"] == "running"   # no flip on its own
+    m.respond("process_send_input", {"pid": 4242, "text": "hunter2\n"})
+    assert m.respond("process_status", {"pid": 4242})[0]["exit_code"] == 0
+
+
+def test_h30_both_files_fail_together():
+    from tests.scenarios.test_scenario_plays import SCENARIOS
+    from toolery.tools.mock_runtime import MockToolRuntime
+    m = MockToolRuntime(SCENARIOS["hard-30-debug-state-leak"])
+    assert "FAILED" in m.respond("run_tests", {"path": "tests/test_plugins.py tests/test_runtime.py"})[0]
+    assert "FAILED" not in m.respond("run_tests", {"path": "tests/test_runtime.py"})[0]
+    assert "FAILED" not in m.respond("run_tests", {"path": "tests/test_plugins.py"})[0]

@@ -130,6 +130,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `medium-38` answers any log-like path (the prompt names no file);
   `code-review-hard-01` takes "thread safety", "lock", "concurrency".
   A test now compiles every regex in every scenario.
+- `code-review-easy-02` accepts the worst bug of `rm -rf $target_dir/*.tmp`
+  (an empty argument deletes at the root); `easy-04` answers "Warsaw,
+  Poland" (an exact name forced a retry past its exact call count);
+  `hard-30` failed both test files only when run apart (the first run of
+  both said "passed alone") and now follows the files given, and no longer
+  requires a read when the failure output already shows the leak;
+  `hard-22`'s sudo prompt waits for the password instead of exiting on the
+  second status check.
 - `toolery delete-run --before DATE` soft-deletes every run started before
   a date; `scenario-stats --include-deleted` still reads them.
 - `toolery scenario-stats`: each scenario's real pass rate and discrimination

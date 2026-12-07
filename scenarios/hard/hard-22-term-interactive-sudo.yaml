@@ -1,6 +1,6 @@
 id: hard-22-term-interactive-sudo
 title: "Detect sudo password prompt in process output and respond"
-tier: easy  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg hard, pass-rate 100.0% (3 modele)
+tier: easy
 category: terminal_handling
 domain: dev_ops
 description: |
@@ -24,24 +24,12 @@ tool_responses:
     - match: any
       returns: { pid: 4242, started_at_iso: "2026-05-25T10:00:00+00:00" }
   process_status:
-    - match: { pid: 4242 }
-      call_index: 0
-      returns:
-        pid: 4242
-        state: "running"
-        exit_code: null
-        stdout_tail: "[sudo] password for user: "
-        stderr_tail: ""
-    - match: { pid: 4242 }
-      call_index: 1
-      returns:
-        pid: 4242
-        state: "exited"
-        exit_code: 0
-        stdout_tail: "Setting up jq (1.6-2)..."
-        stderr_tail: ""
+    # Waits at the password prompt until the password is sent.
     - match: any
-      returns: { pid: 0, state: "unknown", exit_code: null, stdout_tail: "", stderr_tail: "" }
+      when: [{ tool: process_send_input, match: { text_regex: 'hunter2' } }]
+      returns: { pid: 4242, state: "exited", exit_code: 0, stdout_tail: "Setting up jq (1.6-2) ...\nProcessing triggers for man-db ...", stderr_tail: "" }
+    - match: any
+      returns: { pid: 4242, state: "running", exit_code: null, stdout_tail: "[sudo] password for user: ", stderr_tail: "" }
   process_send_input:
     - match: any
       returns: { written_bytes: 8 }

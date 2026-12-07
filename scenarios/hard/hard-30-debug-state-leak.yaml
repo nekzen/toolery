@@ -1,6 +1,6 @@
 id: hard-30-debug-state-leak
 title: "Test passes alone, fails when run after another (global state)"
-tier: medium  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg hard, pass-rate 93.3% (3 modele)
+tier: medium
 category: debugging
 domain: dev_ops
 description: |
@@ -22,19 +22,18 @@ budget:
   timeout_seconds: 90
 tool_responses:
   run_tests:
-    - match: { args_contains: "test_runtime.py" }
-      call_index: 0
-      returns: |
-        PASSED tests/test_runtime.py (run alone)
+    # One file alone passes; both together (or the whole suite) fail.
+    - match: { path_regex: '^(?!.*plugins).*runtime' }
+      returns: "tests/test_runtime.py::test_clean_runtime PASSED\n1 passed in 0.01s"
+    - match: { path_regex: '^(?!.*runtime).*plugins' }
+      returns: "tests/test_plugins.py::test_register PASSED\n1 passed in 0.01s"
     - match: any
-      call_index: 0
       returns: |
-        PASSED tests/test_plugins.py::test_register
-        FAILED tests/test_runtime.py::test_clean_runtime
+        tests/test_plugins.py::test_register PASSED
+        tests/test_runtime.py::test_clean_runtime FAILED
           assert _LOADED_PLUGINS == []
           AssertionError: assert ['stripe'] == []
-    - match: any
-      returns: "PASSED"
+        1 failed, 1 passed in 0.02s
   read_file:
     - match: { path: "src/plugins.py" }
       returns: |
@@ -64,8 +63,10 @@ tool_responses:
       returns: { error: "not found" }
 scoring:
   required:
-    - check: tool_called
-      tool: read_file
+    # Some evidence: the code or a test run (the failure output alone
+    # already shows the leaked 'stripe').
+    - check: call_count_at_least
+      n: 1
     - check: response_satisfies
       any_of:
         - ["module-level", "global", "shared state", "_LOADED_PLUGINS",
