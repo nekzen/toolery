@@ -12,6 +12,7 @@ from collections.abc import Callable
 import jsonschema
 import yaml
 
+from toolery.core.argmatch import arg_equals
 from toolery.core.models import TURN_SEPARATOR, CheckResult, ScoringCheck, ToolCall
 from toolery.core.text_utils import unwrap_structured_payload
 
@@ -58,7 +59,7 @@ def check_tool_args_contain(calls, chk, response):
     for c in calls:
         if c.name != target:
             continue
-        if all(c.args.get(k) == v for k, v in expected.items()):
+        if all(arg_equals(k, v, c.args.get(k)) for k, v in expected.items()):
             return _ok("tool_args_contain", f"{target} args matched {expected}")
     return _bad("tool_args_contain", f"no {target} call had args containing {expected}")
 

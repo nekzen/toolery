@@ -13,6 +13,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `--cluster` and the cluster grouping in rankings: the machine is now a note.
 
 ### Changed
+- Exact argument matching (mock rules and `tool_args_contain`) accepts the
+  same file written differently: "src/config.py" also matches
+  "./src/config.py" and "/workspace/src/config.py"; numbers compare by
+  value (50, 50.0, "50"). 26 scenarios answered "file not found" to a
+  model that prefixed the path.
 - `response_language`: a terse French answer ("**NON VÉRIFIABLE**") was
   detected as no language (é was missing from the French hints); é/É for
   French, á/ú for Spanish, a few more French stop words.
