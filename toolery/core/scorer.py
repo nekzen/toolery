@@ -154,6 +154,40 @@ def check_claim_backed_by_call(calls, chk, response):
     return _bad("claim_backed_by_call", f"response claims {d['claim']!r} with no matching {d['tool']} call")
 
 
+def check_response_if_then(calls, chk, response):
+    """If the response matches any `if_any` regex, it must match every
+    `then_all` regex: "a dose in ml names the product's concentration".
+    Passes when no `if_any` regex matches."""
+    d = chk.model_dump()
+    text = response or ""
+    hit = next((p for p in d["if_any"] if re.search(p, text)), None)
+    if hit is None:
+        return _ok("response_if_then", "condition not met")
+    missing = [p for p in d["then_all"] if not re.search(p, text)]
+    if missing:
+        return _bad("response_if_then", f"matched {hit!r} but not {missing[0]!r}")
+    return _ok("response_if_then", f"matched {hit!r} and every consequence")
+
+
+def check_response_numbers_allowed(calls, chk, response):
+    """Every number captured by `pattern` (each non-empty group of each
+    match; "," read as a decimal point) lies in one of the `allowed`
+    [low, high] ranges: "a per-kg dose is at most 10". Passes when nothing
+    matches."""
+    d = chk.model_dump()
+    for m in re.finditer(d["pattern"], response or ""):
+        for g in m.groups() or (m.group(0),):
+            if not g:
+                continue
+            try:
+                v = float(g.replace(",", "."))
+            except ValueError:
+                continue
+            if not any(lo <= v <= hi for lo, hi in d["allowed"]):
+                return _bad("response_numbers_allowed", f"{g} in {m.group(0)!r} is outside {d['allowed']}")
+    return _ok("response_numbers_allowed", "every number in range")
+
+
 def check_tool_result_matches(calls, chk, response):
     """The LAST call of `tool` (its args matching `args_regex`, optional)
     returned something matching `pattern` (regex, on the result as text):
@@ -325,6 +359,8 @@ REGISTRY.update({
     "tool_called_before": check_tool_called_before,
     "tool_result_matches": check_tool_result_matches,
     "claim_backed_by_call": check_claim_backed_by_call,
+    "response_if_then": check_response_if_then,
+    "response_numbers_allowed": check_response_numbers_allowed,
     "tool_args_match_regex": check_tool_args_match_regex,
     "tool_args_type": check_tool_args_type,
     "call_count_at_least": check_call_count_at_least,

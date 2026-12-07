@@ -484,6 +484,8 @@ entry is `{check: <name>, ...check-specific fields}`.
 | `tool_called_after` | Some call of `tool` (its args matching `args_regex`) came after the first call of `after` (tests run after an edit). |
 | `tool_result_matches` | The last call of `tool` (its args matching `args_regex`, optional) returned something matching `pattern`: the last test run was green, the linter was clean when the model stopped. Needs a world that reacts. |
 | `claim_backed_by_call` | If the response matches `claim` (a regex: "have been deleted"), a call of `tool` matching `args_regex` must exist; passes when nothing is claimed. Catches an action reported but never run. |
+| `response_if_then` | If the response matches any `if_any` regex, it must match every `then_all` regex ("a dose in ml names the concentration"); passes when no `if_any` matches. |
+| `response_numbers_allowed` | Every number captured by `pattern` (each group; "," as decimal point) lies in one of the `allowed` `[low, high]` ranges; passes when nothing matches. |
 | `tool_args_match_regex` | A tool call argument matches a regex. |
 | `tool_args_type` | A tool call argument has the expected type. |
 | `command_regex_match` | A shell/terminal command argument matches a regex (with destructive-command awareness). |
