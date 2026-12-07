@@ -91,9 +91,26 @@ def check_tool_called_in_order(calls, chk, response):
 
 
 def _call_matches(call, tool: str, args_regex: dict) -> bool:
+    """`args_regex` is {arg: regex}; the key `_any` matches any argument's
+    value (an edit's `replace` or `content`, whichever the model used)."""
     if call.name != tool:
         return False
-    return all(re.search(str(v), str(call.args.get(k, ""))) for k, v in args_regex.items())
+    for k, v in args_regex.items():
+        values = [str(x) for x in call.args.values()] if k == "_any" else [str(call.args.get(k, ""))]
+        if not any(re.search(str(v), x) for x in values):
+            return False
+    return True
+
+
+def check_tool_called_with(calls, chk, response):
+    """Some call of `tool` has args matching every regex of `args_regex`
+    ({arg: regex}; `_any` = any argument): "an edit of strings.py whose find
+    text is a comment"."""
+    d = chk.model_dump()
+    tool, args_regex = d["tool"], d.get("args_regex") or {}
+    if any(_call_matches(c, tool, args_regex) for c in calls):
+        return _ok("tool_called_with", f"{tool} called with {args_regex}")
+    return _bad("tool_called_with", f"no {tool} call with {args_regex}")
 
 
 def check_tool_called_after(calls, chk, response):
@@ -124,16 +141,17 @@ def check_tool_called_before(calls, chk, response):
 
 
 def check_tool_result_matches(calls, chk, response):
-    """The LAST call of `tool` returned something matching `pattern` (regex,
-    on the result as text): "the last test run was green", "the linter was
+    """The LAST call of `tool` (its args matching `args_regex`, optional)
+    returned something matching `pattern` (regex, on the result as text):
+    "the last test run was green", "the linter was
     clean when the model stopped". Needs a world that reacts (when/unless
     rules), else the result never changes."""
     import json as _json
     d = chk.model_dump()
     tool, pattern = d["tool"], d["pattern"]
-    mine = [c for c in calls if c.name == tool]
+    mine = [c for c in calls if _call_matches(c, tool, d.get("args_regex") or {})]
     if not mine:
-        return _bad("tool_result_matches", f"{tool} was never called")
+        return _bad("tool_result_matches", f"{tool} was never called (with those args)")
     result = mine[-1].result
     text = result if isinstance(result, str) else _json.dumps(result, ensure_ascii=False)
     if re.search(pattern, text or ""):
@@ -289,6 +307,7 @@ REGISTRY.update({
     "tool_called_in_order": check_tool_called_in_order,
     "tool_called_in_parallel": check_tool_called_in_parallel,
     "tool_called_after": check_tool_called_after,
+    "tool_called_with": check_tool_called_with,
     "tool_called_before": check_tool_called_before,
     "tool_result_matches": check_tool_result_matches,
     "tool_args_match_regex": check_tool_args_match_regex,

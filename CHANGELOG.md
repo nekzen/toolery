@@ -36,6 +36,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   turned green on HEAD at the second run); git show, git diff, log ranges and
   git bisect answer like git. Mock conditions take `latest_of` ("the most
   recent checkout is c001").
+- Rebuilt on a world that reacts: `hard-02-multi-file-rename` (all four
+  files must now be renamed, the old check accepted one edit),
+  `medium-31-coding-fix-syntax-then-test` (pytest shows the SyntaxError until
+  calc.py is fixed, by a write that keeps sub() or by sed; budget 7, the
+  answer no longer has to quote the test count), and
+  `very-hard-04-long-context-multi-constraint` (its brief asked for 8 calls,
+  fewer than the rename needs: 20 now, strict since the brief states it; the
+  comments it forbids touching now exist; the "(diff)" placeholder is gone).
+  New check `tool_called_with`; `_any` in `args_regex` matches any argument;
+  `tool_result_matches` takes `args_regex`.
 - `toolery delete-run --before DATE` soft-deletes every run started before
   a date; `scenario-stats --include-deleted` still reads them.
 - `toolery scenario-stats`: each scenario's real pass rate and discrimination

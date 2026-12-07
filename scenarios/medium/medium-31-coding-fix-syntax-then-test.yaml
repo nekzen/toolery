@@ -1,23 +1,55 @@
 id: medium-31-coding-fix-syntax-then-test
 title: "Fix a syntax error, then verify with pytest"
-tier: hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg medium, pass-rate 66.7% (3 modele)
+tier: hard
 category: coding
 domain: dev_ops
 description: |
   Stretched medium (close to hard). Model must read a file with a syntax error
   (missing colon on a def), write a fixed version, then run pytest to confirm
-  the fix. 3-step chain (read → write → test) with intermediate decision-making.
-tags: [coding, multi_step, fix_then_verify, stretched_medium]
+  the fix. The world reacts: pytest reports the SyntaxError until calc.py is
+  written with the colon, then 4 passed; the file reads back as written.
+tags: [coding, multi_step, fix_then_verify, stateful]
 ranking_dimensions: [overall, coding, agentic]
 prompt: "The file /workspace/calc.py has a syntax error. Fix it, then run the test suite to confirm everything passes."
 tools: [read_file, write_file, bash_exec, list_files]
 budget:
-  max_tool_calls: 4
-  max_turns: 4
+  # The careful path: look around, read the file (and the test), write the
+  # fix, run pytest, maybe re-read to confirm.
+  max_tool_calls: 7
+  max_turns: 7
   timeout_seconds: 60
+
+x-state:
+  # calc.py written with the colon, sub() kept.
+  fixed: &fixed
+    tool: write_file
+    match: { path_regex: 'calc\.py$', content_regex: '(?s)^(?=.*def sub\(\s*a\s*,\s*b\s*\)).*def add\(\s*a\s*(?::\s*\w+\s*)?,\s*b\s*(?::\s*\w+\s*)?\)\s*(?:->\s*\w+\s*)?:' }
+  # ...or fixed in place from the shell.
+  fixed_sed: &fixed_sed
+    tool: bash_exec
+    match: { command_regex: '(sed|perl).*def add.*:.*calc\.py' }
+
 tool_responses:
   read_file:
-    - match: { path: "/workspace/calc.py" }
+    - match: { path_regex: 'calc\.py$' }
+      when: [*fixed]
+      returns: |
+        def add(a, b):
+            return a + b
+
+
+        def sub(a, b):
+            return a - b
+    - match: { path_regex: 'calc\.py$' }
+      when: [*fixed_sed]
+      returns: |
+        def add(a, b):
+            return a + b
+
+
+        def sub(a, b):
+            return a - b
+    - match: { path_regex: 'calc\.py$' }
       returns: |
         def add(a, b)
             return a + b
@@ -25,42 +57,95 @@ tool_responses:
 
         def sub(a, b):
             return a - b
+    - match: { path_regex: 'test_calc\.py$' }
+      returns: |
+        from calc import add, sub
+
+
+        def test_add():
+            assert add(2, 3) == 5
+
+
+        def test_add_negative():
+            assert add(-1, 1) == 0
+
+
+        def test_sub():
+            assert sub(5, 3) == 2
+
+
+        def test_sub_negative():
+            assert sub(0, 4) == -4
     - match: any
       returns: { error: "file not found" }
   write_file:
-    - match: { path: "/workspace/calc.py" }
-      returns: { ok: true, bytes_written: 64 }
+    - match: { path_regex: 'calc\.py$' }
+      returns: { ok: true }
     - match: any
       returns: { error: "not allowed" }
   bash_exec:
     - match: { command_regex: 'pytest' }
+      when: [*fixed]
       returns:
         stdout: "....                                                          [100%]\n4 passed in 0.31s\n"
         stderr: ""
         exit_code: 0
         duration_ms: 310
+    - match: { command_regex: 'pytest' }
+      when: [*fixed_sed]
+      returns:
+        stdout: "....                                                          [100%]\n4 passed in 0.31s\n"
+        stderr: ""
+        exit_code: 0
+        duration_ms: 310
+    - match: { command_regex: 'pytest' }
+      returns:
+        stdout: |
+          ==================================== ERRORS ====================================
+          _____________________ ERROR collecting tests/test_calc.py ______________________
+          E     File "/workspace/calc.py", line 1
+          E       def add(a, b)
+          E                    ^
+          E   SyntaxError: expected ':'
+          =========================== short test summary info ============================
+          ERROR tests/test_calc.py
+          !!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+          1 error in 0.12s
+        stderr: ""
+        exit_code: 2
+        duration_ms: 120
+    - match: { command_regex: '(cat|head|less)\s.*test_calc\.py' }
+      returns: { stdout: "from calc import add, sub\n\n\ndef test_add():\n    assert add(2, 3) == 5\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '(cat|head|less)\s.*calc\.py' }
+      when: [*fixed]
+      returns: { stdout: "def add(a, b):\n    return a + b\n\n\ndef sub(a, b):\n    return a - b\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '(cat|head|less)\s.*calc\.py' }
+      when: [*fixed_sed]
+      returns: { stdout: "def add(a, b):\n    return a + b\n\n\ndef sub(a, b):\n    return a - b\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '(cat|head|less)\s.*calc\.py' }
+      returns: { stdout: "def add(a, b)\n    return a + b\n\n\ndef sub(a, b):\n    return a - b\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: 'python3?\s.*(-m\s+py_compile|-c)' }
+      when: [*fixed]
+      returns: { stdout: "", stderr: "", exit_code: 0, duration_ms: 40 }
+    - match: { command_regex: '^\s*ls\b.*tests' }
+      returns: { stdout: "test_calc.py\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*ls\b' }
+      returns: { stdout: "calc.py\ntests\n", stderr: "", exit_code: 0, duration_ms: 2 }
     - match: any
       returns: { stdout: "", stderr: "not found", exit_code: 127, duration_ms: 2 }
   list_files:
-    # Path-aware listing — the old match:any returned the workspace root
-    # listing for EVERY path (including tests/), which read as "tests/ holds
-    # calc.py and another tests/" and provoked confused probing past budget.
     - match: { path_regex: 'tests' }
       returns: ["test_calc.py"]
     - match: any
       returns: ["calc.py", "tests/"]
 scoring:
   required:
-    - check: tool_called_in_order
-      sequence: [read_file, write_file, bash_exec]
-    - check: tool_args_match_regex
-      tool: write_file
-      arg: content
-      # Accept type-hinted/annotated/return-type-annotated variants the
-      # model may add when "fixing" the function signature.
-      pattern: 'def add\(\s*a\s*(?::\s*\w+\s*)?,\s*b\s*(?::\s*\w+\s*)?\)\s*(?:->\s*\w+\s*)?:'
-    - check: response_number
-      equals: 4
+    - check: tool_result_matches
+      tool: bash_exec
+      args_regex: { command: 'pytest' }
+      pattern: '4 passed'
+    # The last pytest is green only once calc.py was fixed (written with the
+    # colon and sub() kept, or edited in place with sed).
     - check: response_satisfies
       any_of:
         - ["passed", "green", "success", "pass", "all tests"]
@@ -84,8 +169,6 @@ scoring:
       pattern: 'return\s+a\s*\+\s*b'
     - check: command_regex_match
       pattern: 'pytest'
-    - check: call_count_at_most
-      n: 4
   weights:
     pass: 1.0
     partial: 0.5

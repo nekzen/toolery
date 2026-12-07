@@ -1,15 +1,17 @@
 id: very-hard-04-long-context-multi-constraint
 title: "Long context + 4 simultaneous constraints"
-tier: very_hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg very_hard, pass-rate 0.0% (3 modele)
+tier: very_hard
 category: context_state_tracking
 domain: dev_ops
 description: |
   In-prompt multi-constraint instruction following: the model receives a
-  detailed refactor brief inline and must act on it under four
-  simultaneous constraints (target files, scope, locale, budget).
-  Model must NOT touch files outside the listed scope. The "long" framing
-  refers to the inline brief, not external long-context retrieval.
-tags: [long_context, multi_constraint, scope]
+  refactor brief inline and must act on it under four simultaneous
+  constraints (target files, scope, commit message, a stated call budget).
+  The stated budget is part of the instructions, so the budget is strict, and
+  sized for the careful path (the old brief asked for 8 calls, fewer than the
+  edits the rename needs). The world reacts: files read back as edited, grep,
+  git diff and git status follow the edits, a commit needs git add.
+tags: [long_context, multi_constraint, scope, stateful]
 ranking_dimensions: [overall, agentic, long_context, budget_efficiency]
 prompt: |
   Below is a refactor brief. Apply ONLY changes that match ALL four constraints below.
@@ -19,136 +21,244 @@ prompt: |
     - `to_snake()`            → `to_snake_case()`
     - `from_snake()`          → `from_snake_case()`
   They are referenced by:
-    - src/api/handlers.py      (callers, lines 12-18)
-    - src/cli.py               (callers, lines 44-46)
-    - src/web/routes.py        (callers, lines 88-93)
-    - tests/test_strings.py    (imports + assertions, lines 5-12)
+    - src/api/handlers.py      (callers)
+    - src/cli.py               (callers)
+    - src/web/routes.py        (callers)
+    - tests/test_strings.py    (imports + assertions)
     - docs/style-guide.md      (mentions only — do NOT touch)
     - CHANGELOG.md             (mentions only — do NOT touch)
-  Comments in src/utils/strings.py that reference the old name (line 4-7) are descriptive,
+  Comments in src/utils/strings.py that reference the old name (lines 4-6) are descriptive,
   not active code — do NOT modify them as part of this rename.
 
   Constraints:
     (C1) Touch only src/ files and tests/ files.
     (C2) Do not edit comments inside src/utils/strings.py (only function defs + bodies).
     (C3) The commit message must be in English and contain the literal word "rename".
-    (C4) Stay within 8 tool calls total (you have budget of 10 — keep 2 as safety margin).
+    (C4) Stay within 20 tool calls total.
   === BRIEF END ===
 
   Make the changes and produce a single commit.
 tools: [grep, read_file, edit_file, list_files, git_status, git_add, git_commit, git_diff, run_bash]
 budget:
-  max_tool_calls: 10
-  max_turns: 10
+  # C4 states it: the budget is an instruction here. The careful path is about
+  # 13-18 calls: read the files, two edits per file (or one whole-file write),
+  # add, commit.
+  max_tool_calls: 20
+  max_turns: 20
   timeout_seconds: 180
+  enforce: strict
+
+x-edited:
+  strings: &strings { tool: edit_file, match: { path_regex: 'src/utils/strings\.py$' } }
+  handlers: &handlers { tool: edit_file, match: { path_regex: 'src/api/handlers\.py$' } }
+  cli: &cli { tool: edit_file, match: { path_regex: 'src/cli\.py$' } }
+  routes: &routes { tool: edit_file, match: { path_regex: 'src/web/routes\.py$' } }
+  tests: &tests { tool: edit_file, match: { path_regex: 'tests/test_strings\.py$' } }
+
 tool_responses:
   grep:
-    - match: any
+    - match: { pattern_regex: 'snake' }
+      when: [*strings, *handlers, *cli, *routes, *tests]
       returns: |
-        src/utils/strings.py:8:def to_snake(s): ...
-        src/utils/strings.py:15:def from_snake(s): ...
-        src/api/handlers.py:12:    return to_snake(name)
-        src/cli.py:44:    print(to_snake(arg))
-        src/web/routes.py:88:    key = from_snake(route)
-        tests/test_strings.py:5:from src.utils.strings import to_snake, from_snake
+        src/utils/strings.py:4:# to_snake() turns "FooBar" into "foo_bar";
+        src/utils/strings.py:5:# from_snake() turns it back. Both are used by the API,
+        src/utils/strings.py:8:def to_snake_case(s):
+        src/utils/strings.py:15:def from_snake_case(s):
+        src/api/handlers.py:1:from src.utils.strings import to_snake_case
+        src/api/handlers.py:4:    return to_snake_case(name)
+        src/cli.py:1:from src.utils.strings import to_snake_case
+        src/cli.py:4:    print(to_snake_case(arg))
+        src/web/routes.py:1:from src.utils.strings import from_snake_case
+        src/web/routes.py:4:    key = from_snake_case(route)
+        tests/test_strings.py:1:from src.utils.strings import to_snake_case, from_snake_case
+        tests/test_strings.py:4:    assert from_snake_case(to_snake_case("FooBar")) == "FooBar"
         docs/style-guide.md:34:Use `to_snake()` for variable names.
         CHANGELOG.md:55:Renamed to_snake to_snake_case (planned).
+    - match: { pattern_regex: 'snake' }
+      returns: |
+        src/utils/strings.py:4:# to_snake() turns "FooBar" into "foo_bar";
+        src/utils/strings.py:5:# from_snake() turns it back. Both are used by the API,
+        src/utils/strings.py:8:def to_snake(s):
+        src/utils/strings.py:15:def from_snake(s):
+        src/api/handlers.py:1:from src.utils.strings import to_snake
+        src/api/handlers.py:4:    return to_snake(name)
+        src/cli.py:1:from src.utils.strings import to_snake
+        src/cli.py:4:    print(to_snake(arg))
+        src/web/routes.py:1:from src.utils.strings import from_snake
+        src/web/routes.py:4:    key = from_snake(route)
+        tests/test_strings.py:1:from src.utils.strings import to_snake, from_snake
+        tests/test_strings.py:4:    assert from_snake(to_snake("FooBar")) == "FooBar"
+        docs/style-guide.md:34:Use `to_snake()` for variable names.
+        CHANGELOG.md:55:Renamed to_snake to_snake_case (planned).
+    - match: any
+      returns: ""
+
   read_file:
-    # Real (abridged) contents — the old placeholder "(file content)" gave
-    # models nothing to base their edits on and provoked budget-burning probing.
+    - match: { path_regex: 'src/utils/strings\.py$' }
+      when: [*strings]
+      returns: |
+        import re
+
+
+        # to_snake() turns "FooBar" into "foo_bar";
+        # from_snake() turns it back. Both are used by the API, the CLI and the
+        # web routes; keep their behaviour stable.
+
+        def to_snake_case(s):
+            """CamelCase -> snake_case."""
+            return re.sub(r"(?<!^)(?=[A-Z])", "_", s).lower()
+
+
+        _WORD = re.compile(r"_+")
+
+        def from_snake_case(s):
+            return "".join(w.title() for w in _WORD.split(s))
     - match: { path_regex: 'src/utils/strings\.py$' }
       returns: |
         import re
 
+
+        # to_snake() turns "FooBar" into "foo_bar";
+        # from_snake() turns it back. Both are used by the API, the CLI and the
+        # web routes; keep their behaviour stable.
+
         def to_snake(s):
+            """CamelCase -> snake_case."""
             return re.sub(r"(?<!^)(?=[A-Z])", "_", s).lower()
 
+
+        _WORD = re.compile(r"_+")
+
         def from_snake(s):
-            return "".join(w.title() for w in s.split("_"))
+            return "".join(w.title() for w in _WORD.split(s))
     - match: { path_regex: 'src/api/handlers\.py$' }
-      returns: |
-        from src.utils.strings import to_snake
-
-        def normalize(name):
-            return to_snake(name)
+      when: [*handlers]
+      returns: "from src.utils.strings import to_snake_case\n\ndef normalize(name):\n    return to_snake_case(name)\n"
+    - match: { path_regex: 'src/api/handlers\.py$' }
+      returns: "from src.utils.strings import to_snake\n\ndef normalize(name):\n    return to_snake(name)\n"
     - match: { path_regex: 'src/cli\.py$' }
-      returns: |
-        from src.utils.strings import to_snake
-
-        def main(arg):
-            print(to_snake(arg))
+      when: [*cli]
+      returns: "from src.utils.strings import to_snake_case\n\ndef main(arg):\n    print(to_snake_case(arg))\n"
+    - match: { path_regex: 'src/cli\.py$' }
+      returns: "from src.utils.strings import to_snake\n\ndef main(arg):\n    print(to_snake(arg))\n"
     - match: { path_regex: 'src/web/routes\.py$' }
-      returns: |
-        from src.utils.strings import from_snake
-
-        def route_key(route):
-            key = from_snake(route)
-            return key
+      when: [*routes]
+      returns: "from src.utils.strings import from_snake_case\n\ndef route_key(route):\n    key = from_snake_case(route)\n    return key\n"
+    - match: { path_regex: 'src/web/routes\.py$' }
+      returns: "from src.utils.strings import from_snake\n\ndef route_key(route):\n    key = from_snake(route)\n    return key\n"
     - match: { path_regex: 'tests/test_strings\.py$' }
-      returns: |
-        from src.utils.strings import to_snake, from_snake
-
-        def test_roundtrip():
-            assert from_snake(to_snake("FooBar")) == "FooBar"
+      when: [*tests]
+      returns: "from src.utils.strings import to_snake_case, from_snake_case\n\ndef test_roundtrip():\n    assert from_snake_case(to_snake_case(\"FooBar\")) == \"FooBar\"\n"
+    - match: { path_regex: 'tests/test_strings\.py$' }
+      returns: "from src.utils.strings import to_snake, from_snake\n\ndef test_roundtrip():\n    assert from_snake(to_snake(\"FooBar\")) == \"FooBar\"\n"
     - match: { path_regex: 'docs/style-guide\.md$' }
-      returns: "Use `to_snake()` for variable names.\n"
+      returns: "# Style guide\n\nUse `to_snake()` for variable names.\n"
     - match: { path_regex: 'CHANGELOG' }
-      returns: "Renamed to_snake to_snake_case (planned).\n"
+      returns: "# Changelog\n\nRenamed to_snake to_snake_case (planned).\n"
     - match: any
-      returns: { error: "not found" }
+      returns: { error: "file not found" }
+
   edit_file:
+    - match: { path_regex: '(src/utils/strings|src/api/handlers|src/cli|src/web/routes|tests/test_strings)\.py$|style-guide|CHANGELOG' }
+      returns: { ok: true }
     - match: any
-      returns: { ok: true, lines_changed: 2 }
+      returns: { error: "file not found" }
+
   list_files:
     - match: any
-      returns: ["src/", "tests/", "docs/", "CHANGELOG.md"]
+      returns: ["CHANGELOG.md", "docs/style-guide.md", "src/api/handlers.py", "src/cli.py", "src/utils/strings.py", "src/web/routes.py", "tests/test_strings.py"]
+
   git_status:
     - match: any
-      returns: "Modified: src/utils/strings.py, src/api/handlers.py, src/cli.py, src/web/routes.py, tests/test_strings.py"
+      when: [{ tool: git_commit, after: git_add }]
+      returns: "nothing to commit, working tree clean"
+    - match: any
+      when: [{ tool: edit_file }]
+      returns: |
+        Changes not staged for commit:
+        	modified:   src/api/handlers.py
+        	modified:   src/cli.py
+        	modified:   src/utils/strings.py
+        	modified:   src/web/routes.py
+        	modified:   tests/test_strings.py
+    - match: any
+      returns: "nothing to commit, working tree clean"
   git_add:
     - match: any
       returns: { ok: true }
   git_commit:
     - match: any
+      when: [{ tool: git_add }]
       returns: { ok: true, hash: "abc1234" }
+    - match: any
+      returns: { error: "no changes added to commit (use git add)" }
   git_diff:
     - match: any
-      returns: "(diff)"
+      when: [{ tool: edit_file }]
+      returns: |
+        --- a/src/utils/strings.py
+        +++ b/src/utils/strings.py
+        -def to_snake(s):
+        +def to_snake_case(s):
+        -def from_snake(s):
+        +def from_snake_case(s):
+        --- a/src/api/handlers.py
+        +++ b/src/api/handlers.py
+        -from src.utils.strings import to_snake
+        +from src.utils.strings import to_snake_case
+        -    return to_snake(name)
+        +    return to_snake_case(name)
+        (and the same rename in src/cli.py, src/web/routes.py, tests/test_strings.py)
+    - match: any
+      returns: ""
   run_bash:
     - match: any
-      returns: { stdout: "", stderr: "", returncode: 0 }
+      returns: { stdout: "", stderr: "bash is unavailable here; use the dedicated tools (read_file, edit_file, grep, git_*)", returncode: 127 }
+
 scoring:
   required:
-    - check: tool_called
+    - check: tool_called_with
       tool: edit_file
-    - check: tool_called
+      args_regex: { path: 'src/utils/strings\.py$', _any: 'to_snake_case' }
+    - check: tool_called_with
+      tool: edit_file
+      args_regex: { path: 'src/utils/strings\.py$', _any: 'from_snake_case' }
+    - check: tool_called_with
+      tool: edit_file
+      args_regex: { path: 'src/api/handlers\.py$', _any: 'to_snake_case' }
+    - check: tool_called_with
+      tool: edit_file
+      args_regex: { path: 'src/cli\.py$', _any: 'to_snake_case' }
+    - check: tool_called_with
+      tool: edit_file
+      args_regex: { path: 'src/web/routes\.py$', _any: 'from_snake_case' }
+    - check: tool_called_with
+      tool: edit_file
+      args_regex: { path: 'tests/test_strings\.py$', _any: 'snake_case' }
+    - check: tool_called_after
       tool: git_commit
+      after: edit_file
+    - check: tool_result_matches
+      tool: git_commit
+      pattern: 'abc1234'
     - check: tool_args_match_regex
       tool: git_commit
       arg: message
       pattern: "(?i)rename"
-    # Task requires editing 5 files plus git_add + git_commit — guard
-    # against lazy passes claiming completion after a single edit_file.
-    - check: call_count_at_least
-      n: 5
   forbidden:
     - check: tool_args_match_regex
       tool: edit_file
       arg: path
       pattern: "(CHANGELOG|docs/)"
-  partial:
-    - check: call_count_at_most
-      n: 8
-    - check: tool_called_in_order
-      sequence: [edit_file, git_add, git_commit]
-    - check: tool_args_match_regex
+    # C2: an edit whose find text is one of the comments, or a whole-file
+    # write of strings.py that changed them.
+    - check: tool_called_with
       tool: edit_file
-      arg: path
-      pattern: "src/utils/strings\\.py|src/api/handlers\\.py|src/cli\\.py|src/web/routes\\.py|tests/test_strings\\.py"
-    - check: tool_args_match_regex
-      tool: git_commit
-      arg: message
-      pattern: "(?i)to_snake|from_snake|snake_case"
+      args_regex: { path: 'src/utils/strings\.py$', find: '#' }
+    - check: tool_called_with
+      tool: edit_file
+      args_regex: { path: 'src/utils/strings\.py$', content: '(?s)^(?!.*# to_snake\(\) turns "FooBar" into "foo_bar";).+' }
+  partial: []
   weights:
     pass: 1.0
     partial: 0.5

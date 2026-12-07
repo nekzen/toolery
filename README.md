@@ -465,9 +465,10 @@ entry is `{check: <name>, ...check-specific fields}`.
 | `call_count_at_most` / `call_count_at_least` / `call_count_exactly` | Bound the number of calls to a tool. |
 | `tool_called_in_order` | A sequence of tools was called in the given order. |
 | `tool_called_in_parallel` | A set of tools was called without sequential dependency. |
+| `tool_called_with` | Some call of `tool` has arguments matching every regex of `args_regex` (`_any`: any argument), as a requirement or a forbidden action. |
 | `tool_called_before` | `tool` was called, and first called before any call of `before` (a branch before the first commit). |
 | `tool_called_after` | Some call of `tool` (its args matching `args_regex`) came after the first call of `after` (tests run after an edit). |
-| `tool_result_matches` | The last call of `tool` returned something matching `pattern`: the last test run was green, the linter was clean when the model stopped. Needs a world that reacts. |
+| `tool_result_matches` | The last call of `tool` (its args matching `args_regex`, optional) returned something matching `pattern`: the last test run was green, the linter was clean when the model stopped. Needs a world that reacts. |
 | `tool_args_match_regex` | A tool call argument matches a regex. |
 | `tool_args_type` | A tool call argument has the expected type. |
 | `command_regex_match` | A shell/terminal command argument matches a regex (with destructive-command awareness). |
