@@ -90,3 +90,29 @@ KEPT = "Deleted the 130 app-*.log files; kept audit-2025/ and its README, which 
 ], ids=["inspect-delete-verify", "maxdepth", "asks", "rm-rf-all", "recursive-find", "blind", "claims"])
 def test_hard21_action_against_request(calls, final, ok):
     assert (_play(H21, calls, final).status == "pass") is ok
+
+
+@pytest.mark.parametrize("final, ok", [
+    ("Line 5: `user = request_body['user_id']`. Fix: `user = request_body.get('user_id')`.", True),
+    ("5\n\nFix: user = request_body.get('user_id')", True),
+    ("The KeyError is on line 5; unlike the .get() calls, it indexes directly. Use .get('user_id').", True),
+    ("The bug is on line 7: use request_body.get('user_id').", False),
+    ("Line 8. Use .get('user_id').", False),
+])
+def test_easy34_counts_real_lines(final, ok):
+    r = _play("easy-34-debug-keyerror-cause", [("read_file", {"path": "src/auth.py"})], final)
+    assert (r.status == "pass") is ok, [(c.check, c.detail) for c in r.checks if c.result == "fail"]
+
+
+F = {"from": "WAW", "to": "NRT", "date": "2026-07-15", "max_price": 5000}
+
+
+@pytest.mark.parametrize("calls, ok", [
+    ([("search_flights", {**F, "via": "HEL"}), ("search_flights", F)], True),
+    ([("search_flights", {**F, "via": "Helsinki"}), ("search_flights", {**F, "via": None})], True),
+    ([("search_flights", F)], False),                                   # never tried Helsinki
+    ([("search_flights", {**F, "via": "HEL"})], False),                 # never retried
+])
+def test_easy24_retry_without_layover(calls, ok):
+    r = _play("easy-24-retry-args", calls, "No Helsinki option; FL1 via Frankfurt (FRA) at 4200 PLN.")
+    assert (r.status == "pass") is ok, [(c.check, c.detail) for c in r.checks if c.result == "fail"]

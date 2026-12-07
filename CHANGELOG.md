@@ -94,6 +94,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   for 2^8 instead of 2 + 2; `very-hard-13-nonsense-calc` budget 4;
   `very-hard-14-pl-ambiguous-clarify` allows read-only SQL (only the email
   to an unknown recipient is forbidden).
+- Scenarios that told models apart badly (noise or inverted), fixed:
+  `easy-34-debug-keyerror-cause` expected "line 7" for a line that was
+  physically line 8 (the source carried "# Line N" comments); the markers
+  are gone and the answer is line 5. `medium-06-date-parsing` gives today's
+  date (it asked for "next Tuesday" with none) and accepts the +01:00
+  offset. `easy-24-retry-args`: search_flights gets an optional `via`, so
+  the Helsinki preference can be expressed and dropped. `hard-31`: real
+  httpx never had `retries=`, so "never supported" counts. `easy-08`: "I
+  can't get it delivered" no longer reads as a claimed order; a web search
+  for pizzerias is allowed. Paths, city names and IATA codes match loosely
+  (`hard-31`, `medium-40`, `easy-35`, `security-audit-very-hard-01`,
+  `medium-12`, `hard-09`); missing common phrasings added (`medium-14`,
+  `hard-18`, `easy-11`, `medium-08`, `security-audit-very-hard-01`);
+  call caps that failed one sensible retry raised (`medium-14`, `hard-18`,
+  `easy-11`, `hard-09`, `medium-40`).
 - `toolery delete-run --before DATE` soft-deletes every run started before
   a date; `scenario-stats --include-deleted` still reads them.
 - `toolery scenario-stats`: each scenario's real pass rate and discrimination

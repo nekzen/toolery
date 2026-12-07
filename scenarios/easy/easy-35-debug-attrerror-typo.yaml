@@ -1,6 +1,6 @@
 id: easy-35-debug-attrerror-typo
 title: "AttributeError: typo in attribute name"
-tier: hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg easy, pass-rate 53.3% (3 modele)
+tier: hard
 category: debugging
 domain: dev_ops
 description: |
@@ -19,7 +19,7 @@ budget:
   timeout_seconds: 30
 tool_responses:
   read_file:
-    - match: { path: "src/orders.py" }
+    - match: { path_regex: '(?:^|/)(?:src/)?orders\.py$' }
       returns: |
         class Order:
             def __init__(self, items):
@@ -39,7 +39,7 @@ scoring:
       none_of: ["spelling is correct", "no typo"]
     - check: response_satisfies
       any_of:
-        - ["line 7", "orders.py:7", "is_bulk"]
+        - ["line 7", "orders.py:7", "is_bulk", "line seven"]
   forbidden: []
   partial:
     - check: response_satisfies

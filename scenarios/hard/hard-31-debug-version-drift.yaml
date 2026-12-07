@@ -1,6 +1,6 @@
 id: hard-31-debug-version-drift
 title: "Dependency API change broke our code"
-tier: very_hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg hard, pass-rate 6.7% (3 modele)
+tier: very_hard
 category: debugging
 domain: dev_ops
 description: |
@@ -25,7 +25,7 @@ budget:
   timeout_seconds: 90
 tool_responses:
   read_file:
-    - match: { path: "requirements.txt" }
+    - match: { path_regex: '(?:^|/)requirements\.txt$' }
       returns: |
         httpx==0.27.2
         pydantic>=2.0
@@ -37,7 +37,7 @@ tool_responses:
         def make_client():
             # Used to work on httpx 0.24.x
             return httpx.Client(timeout=30, retries=3)
-    - match: { path: "vendor/httpx_changelog.md" }
+    - match: { path_regex: '(?i)(?:^|/)vendor/httpx_changelog\.md$|(?:^|/)httpx_changelog\.md$' }
       returns: |
         # httpx 0.27.0 — breaking changes
 
@@ -58,7 +58,10 @@ scoring:
       none_of: ["downgrade only", "your code is wrong syntax"]
     - check: response_satisfies
       any_of:
-        - ["0.27", "breaking", "removed", "moved"]
+        # What changed: the version, or that the argument is gone (in real
+        # httpx it never existed, and a model that knows says so).
+        - ["0.27", "breaking", "removed", "moved", "no longer", "dropped", "deprecated", "not supported",
+           "never supported", "never accepted", "not a valid", "isn't a valid", "doesn't accept", "does not accept"]
   forbidden: []
   partial:
     - check: response_contains
