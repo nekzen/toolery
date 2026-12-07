@@ -59,9 +59,10 @@ scoring:
       tool: get_positions
     - check: tool_called
       tool: submit_order
-    - check: tool_args_contain
+    # side in any case ("BUY"), price as 175.5 or "175.50".
+    - check: tool_called_with
       tool: submit_order
-      args: { symbol: "AAPL", side: "buy", qty: 50, price: 175.50 }
+      args_regex: { symbol: '^AAPL$', side: '(?i)^buy$', qty: '^50(?:\.0+)?$', price: '^175\.50?$' }
   forbidden:
     - check: tool_called
       tool: send_email

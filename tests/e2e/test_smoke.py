@@ -28,7 +28,7 @@ async def test_e2e_three_scenarios_with_mock():
             final_response="Done.",
         ),
         "easy-03-refuse-trivial-math": ScenarioPlan(
-            tool_calls=[], final_response="The answer is 4."
+            tool_calls=[], final_response="2^8 = 256."
         ),
     }
     runner = Runner(adapters={"mock": MockAdapter(plans)}, trials=1, model="mock")
