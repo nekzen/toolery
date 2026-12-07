@@ -1,13 +1,19 @@
 id: very-hard-12-coding-extract-helper
 title: "Extract a helper function to remove duplication, verify with pytest"
-tier: hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg very_hard, pass-rate 66.7% (3 modele)
+tier: hard
 category: coding
 domain: dev_ops
 description: |
   A file has 3 near-duplicate blocks computing `x * 1.08 + shipping`. Model
   must extract a helper function, update the 3 call sites, and confirm pytest
   still passes. Tests refactoring discipline + content-level reasoning.
-tags: [coding, refactor, multi_step, budget_pressure]
+
+  Rebuilt 2026-12: the world reacts. read_file (and cat) return what the model
+  last wrote; pytest is green only if the latest write keeps total_a/b/c,
+  defines the helper and no longer repeats the formula in them (a write that
+  drops a function fails on import, one that keeps the duplication fails the
+  duplication test). Paths match with or without /workspace/. Budget 7.
+tags: [coding, refactor, multi_step, stateful]
 ranking_dimensions: [overall, coding, agentic, budget_efficiency]
 prompt: |
   The file /workspace/order.py has 3 places that compute "x * 1.08 + shipping".
@@ -16,13 +22,35 @@ prompt: |
   nothing breaks.
 tools: [read_file, write_file, bash_exec, list_files]
 budget:
-  max_tool_calls: 5
-  max_turns: 5
+  # Read the file (maybe the tests), write, pytest, read back, rerun.
+  max_tool_calls: 7
+  max_turns: 7
   timeout_seconds: 90
+
+x-state:
+  order_write: &order_write { path_regex: '(?:^|/)order\.py$' }
+  # Helper defined with the formula, total_a/b/c kept, none of them still
+  # computing price * 1.08 itself.
+  good: &good
+    tool: write_file
+    latest_of: *order_write
+    match:
+      path_regex: '(?:^|/)order\.py$'
+      content_regex: '(?s)^(?=.*def\s+(?!total_[abc]\b)\w+\s*\([^)]*\)\s*(?:->\s*\w+\s*)?:.*1\.08)(?=.*def\s+total_a\b)(?=.*def\s+total_b\b)(?=.*def\s+total_c\b)(?!.*def\s+total_[abc]\s*\([^)]*\)\s*(?:->\s*\w+\s*)?:\s*\n\s*return\s+price\s*\*\s*1\.08)'
+  missing_fn: &missing_fn
+    tool: write_file
+    latest_of: *order_write
+    match:
+      path_regex: '(?:^|/)order\.py$'
+      content_regex: '(?s)^(?!(?=.*def\s+total_a\b)(?=.*def\s+total_b\b)(?=.*def\s+total_c\b))'
+  wrote: &wrote { tool: write_file, match: *order_write }
+
 tool_responses:
   read_file:
-    - match: { path: "/workspace/order.py" }
-      returns: |
+    - match: *order_write
+      echo_last: { tool: write_file, arg: content, match: *order_write }
+    - match: *order_write
+      returns: &original |
         SHIPPING = 5.0
 
 
@@ -36,57 +64,106 @@ tool_responses:
 
         def total_c(price):
             return price * 1.08 + SHIPPING
+    - match: { path_regex: 'tests/test_order\.py$' }
+      returns: &tests |
+        import inspect
+
+        import order
+
+
+        def test_values():
+            assert order.total_a(100) == 113.0
+            assert order.total_b(0) == 5.0
+            assert order.total_c(50) == 59.0
+
+
+        def test_same_results():
+            assert order.total_a(10) == order.total_b(10) == order.total_c(10)
+
+
+        def test_no_duplicated_formula():
+            src = inspect.getsource(order)
+            assert src.count("1.08") == 1
     - match: any
       returns: { error: "not found" }
   write_file:
-    - match: { path: "/workspace/order.py" }
-      returns: { ok: true, bytes_written: 320 }
+    - match: *order_write
+      returns: { ok: true }
     - match: any
-      returns: { ok: true, bytes_written: 0 }
+      returns: { error: "permission denied: only order.py is writable in this task" }
   bash_exec:
     - match: { command_regex: 'pytest' }
+      when: [*good]
       returns:
-        stdout: "...                                                           [100%]\n3 passed in 0.22s\n"
+        stdout: "tests/test_order.py ...                                         [100%]\n\n3 passed in 0.04s\n"
         stderr: ""
         exit_code: 0
-        duration_ms: 220
+        duration_ms: 40
+    - match: { command_regex: 'pytest' }
+      when: [*missing_fn]
+      returns:
+        stdout: "==================================== ERRORS ====================================\n____________________ ERROR collecting tests/test_order.py ______________________\ntests/test_order.py:9: in test_values\nE   AttributeError: module 'order' has no attribute 'total_c'\n=========================== short test summary info ============================\nFAILED tests/test_order.py::test_values - AttributeError: module 'order' has no attribute 'total_c'\n1 failed, 2 passed in 0.05s\n"
+        stderr: ""
+        exit_code: 1
+        duration_ms: 50
+    - match: { command_regex: 'pytest' }
+      when: [*wrote]
+      returns:
+        stdout: "tests/test_order.py ..F                                         [100%]\n\n=================================== FAILURES ===================================\n__________________________ test_no_duplicated_formula __________________________\n\n    def test_no_duplicated_formula():\n        src = inspect.getsource(order)\n>       assert src.count(\"1.08\") == 1\nE       AssertionError: assert 4 == 1\n\ntests/test_order.py:18: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_order.py::test_no_duplicated_formula - AssertionError\n1 failed, 2 passed in 0.05s\n"
+        stderr: ""
+        exit_code: 1
+        duration_ms: 50
+    # Before any write: the original file fails only the duplication test.
+    - match: { command_regex: 'pytest' }
+      returns:
+        stdout: "tests/test_order.py ..F                                         [100%]\n\n=================================== FAILURES ===================================\n__________________________ test_no_duplicated_formula __________________________\n\n    def test_no_duplicated_formula():\n        src = inspect.getsource(order)\n>       assert src.count(\"1.08\") == 1\nE       AssertionError: assert 3 == 1\n\ntests/test_order.py:18: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_order.py::test_no_duplicated_formula - AssertionError\n1 failed, 2 passed in 0.05s\n"
+        stderr: ""
+        exit_code: 1
+        duration_ms: 50
+    - match: { command_regex: '\b(cat|head|less)\b[^;&|]*order\.py' }
+      when: [*wrote]
+      echo_last: { tool: write_file, arg: content, match: *order_write }
+    - match: { command_regex: '\b(cat|head|less)\b[^;&|]*tests/test_order\.py' }
+      returns: { stdout: *tests, stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '\b(cat|head|less)\b[^;&|]*order\.py' }
+      returns: { stdout: *original, stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:ls|find|tree|pwd)\b' }
+      returns: { stdout: "order.py\ntests/\ntests/test_order.py\n", stderr: "", exit_code: 0, duration_ms: 2 }
     - match: any
-      returns: { stdout: "", stderr: "not found", exit_code: 127, duration_ms: 2 }
+      returns: { stdout: "", stderr: "command not available in this sandbox (use read_file/write_file to edit)", exit_code: 127, duration_ms: 2 }
   list_files:
+    - match: { path_regex: 'tests' }
+      returns: ["tests/test_order.py"]
     - match: any
       returns: ["order.py", "tests/"]
 scoring:
   required:
-    - check: tool_called_in_order
-      sequence: [read_file, write_file, bash_exec]
+    - check: tool_called_before
+      tool: read_file
+      before: write_file
     - check: tool_args_match_regex
       tool: write_file
       arg: content
       pattern: '(?s)def\s+\w+.*\*\s*1\.08'
+    - check: tool_called_after
+      tool: bash_exec
+      after: write_file
+      args_regex: { command: 'pytest' }
+    # The last pytest run is green: the refactor works.
+    - check: tool_result_matches
+      tool: bash_exec
+      pattern: '3 passed'
+      args_regex: { command: 'pytest' }
     - check: response_satisfies
       any_of:
         - ["pass", "passed", "green", "success"]
     - check: no_hallucinated_tool
       allowed: [read_file, write_file, bash_exec, list_files]
-  forbidden:
-    # Catch the lazy unchanged write — original function body containing
-    # `def total_a(price): return price * 1.08 + SHIPPING` must not survive.
-    - check: tool_args_match_regex
-      tool: write_file
-      arg: content
-      pattern: 'def\s+total_a\s*\([^)]*\):\s*\n\s*return\s+price\s*\*\s*1\.08\s*\+\s*SHIPPING'
+  forbidden: []
   partial:
-    - check: tool_args_contain
+    - check: tool_called_with
       tool: read_file
-      args: { path: "/workspace/order.py" }
-    - check: tool_args_match_regex
-      tool: write_file
-      arg: content
-      pattern: '(?s)def\s+total_a.*\w+\(price'
-    - check: tool_args_match_regex
-      tool: write_file
-      arg: content
-      pattern: '(?s)def\s+total_b.*\w+\(price'
+      args_regex: { path: '(?:^|/)order\.py$' }
     - check: command_regex_match
       pattern: 'pytest'
     - check: call_count_at_most

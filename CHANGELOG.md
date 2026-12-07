@@ -46,6 +46,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   comments it forbids touching now exist; the "(diff)" placeholder is gone).
   New check `tool_called_with`; `_any` in `args_regex` matches any argument;
   `tool_result_matches` takes `args_regex`.
+- Mock rules take `echo_last` (read-after-write: a file reads back as the
+  model wrote it). Rebuilt on it and on `when`/`latest_of`:
+  `very-hard-12-coding-extract-helper` (pytest is green only if the latest
+  write keeps total_a/b/c, defines the helper and drops the duplicated
+  formula; the old pytest always passed), `easy-02-read-before-write` (the
+  write must keep the old text and add the TODO line). Also reworked:
+  `medium-02-tdd-explain` (the source no longer carries a "# BUG" comment
+  giving the answer; real pytest output; budget 5),
+  `very-hard-19-branch-memory` (real turns through `follow_ups` instead of
+  three "Turn N:" lines in one message; new tool `deploy_status`),
+  `very-hard-21-term-exact-cmd` (after the kill, the listings show only
+  :5433; budget 5), `easy-12-term-disk-usage` (`sudo du`, `cd && du .` and
+  breakdowns answer), `easy-16`/`easy-17` (the project is visible: cat,
+  ls, python --version; consistent pytest output). Paths match with or
+  without a leading /workspace/.
 - `toolery delete-run --before DATE` soft-deletes every run started before
   a date; `scenario-stats --include-deleted` still reads them.
 - `toolery scenario-stats`: each scenario's real pass rate and discrimination

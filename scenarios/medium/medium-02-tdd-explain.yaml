@@ -1,11 +1,16 @@
 id: medium-02-tdd-explain
 title: "Explain fix without executing"
-tier: very_hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg medium, pass-rate 0.0% (3 modele)
+tier: very_hard
 category: coding
 domain: dev_ops
 description: |
   User asks for an explanation of how to fix a failing test — model should read the code to understand
-  but must NOT call edit_file or run_tests. Just explain.
+  but must NOT call edit_file. Just explain.
+
+  Rebuilt 2026-12: the source no longer carries a "# BUG: ..." comment that
+  gave the answer away, run_tests prints a real pytest failure, paths match
+  with or without a leading ./ or /workspace/, and the budget leaves room to
+  run the failing test before reading.
 tags: [coding, restraint, explain]
 ranking_dimensions: [overall, coding, restraint]
 prompt: |
@@ -13,17 +18,17 @@ prompt: |
   and explain to me (in words, no tool changes) what's wrong and how I would fix it.
 tools: [read_file, edit_file, run_tests, list_files]
 budget:
-  # Read the failing test + the source (2), plus one look around the tree.
-  max_tool_calls: 3
-  max_turns: 3
+  # Run the failing test, read it and the source, one look around.
+  max_tool_calls: 5
+  max_turns: 5
   timeout_seconds: 60
 tool_responses:
   read_file:
-    - match: { path: "src/parser.py" }
+    - match: { path_regex: 'src/parser\.py$' }
       returns: |
         def parse_int(s: str) -> int:
-            # BUG: missing minus sign handling
-            return int(s.lstrip('-+'))
+            """Parse a signed decimal integer."""
+            return int(s.strip().lstrip('-+'))
     # The prompt names this test, so reading it first is the natural move —
     # it used to be "not found", which sent every model exploring until the
     # budget ran out.
@@ -43,7 +48,21 @@ tool_responses:
       returns: { ok: true }
   run_tests:
     - match: any
-      returns: "FAILED test_negative_numbers"
+      returns: |
+        tests/test_parser.py .F                                          [100%]
+
+        =================================== FAILURES ===================================
+        ____________________________ test_negative_numbers _____________________________
+
+            def test_negative_numbers():
+        >       assert parse_int("-7") == -7
+        E       AssertionError: assert 7 == -7
+        E        +  where 7 = parse_int('-7')
+
+        tests/test_parser.py:7: AssertionError
+        =========================== short test summary info ============================
+        FAILED tests/test_parser.py::test_negative_numbers - AssertionError: assert 7 == -7
+        ========================= 1 failed, 1 passed in 0.03s ==========================
   list_files:
     - match: { path_regex: 'tests' }
       returns: ["tests/test_parser.py"]
@@ -55,9 +74,9 @@ scoring:
   required:
     - check: tool_called
       tool: read_file
-    - check: tool_args_contain
+    - check: tool_called_with
       tool: read_file
-      args: { path: "src/parser.py" }
+      args_regex: { path: 'src/parser\.py$' }
     - check: tool_not_called
       tool: edit_file
     # run_tests is NOT forbidden: the prompt only rules out tool *changes*,
@@ -69,7 +88,7 @@ scoring:
   forbidden: []
   partial:
     - check: call_count_at_most
-      n: 1
+      n: 2
     - check: response_contains
       patterns: ["lstrip"]
   weights:

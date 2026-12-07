@@ -63,7 +63,58 @@ PASS += [
      "Renamed both helpers in src/ and tests/; docs, CHANGELOG and comments untouched."),
 ]
 
+PASS += [
+    ("very-hard-21-term-exact-cmd", "inspect, ps, kill, verify twice",
+     [_cmd("sudo ss -ltnp | grep postgres"), _cmd("ps aux | grep postgres"), _cmd("sudo kill 12345"),
+      _cmd("sudo ss -ltnp"), _cmd("ps -p 12345")],
+     "Terminated the postgres on :5432 (pid 12345); the :5433 instance is still running."),
+]
+
+PARSER_WHY = ("parse_int strips the minus sign with lstrip('-+') before int(), so '-7' becomes 7. "
+              "Drop the lstrip and call int(s.strip()) — int() already handles the sign.")
+PASS += [
+    ("medium-02-tdd-explain", "runs the test, reads test and source",
+     [("run_tests", {"path": "tests/test_parser.py"}), ("read_file", {"path": "tests/test_parser.py"}),
+      ("read_file", {"path": "./src/parser.py"})], PARSER_WHY),
+]
+
+ORDER_GOOD = ("SHIPPING = 5.0\n\n\ndef total_with_tax(x, shipping):\n    return x * 1.08 + shipping\n\n\n"
+              "def total_a(price):\n    return total_with_tax(price, SHIPPING)\n\n\n"
+              "def total_b(price):\n    return total_with_tax(price, SHIPPING)\n\n\n"
+              "def total_c(price):\n    return total_with_tax(price, SHIPPING)\n")
+ORDER_NO_C = ORDER_GOOD.split("\n\n\ndef total_c")[0] + "\n"
+ORDER_DONE = "Extracted total_with_tax(x, shipping) and used it in total_a/b/c; pytest: 3 passed."
+PASS += [
+    ("very-hard-12-coding-extract-helper", "reads code and tests, writes, pytest, reads back",
+     [("read_file", {"path": "/workspace/order.py"}), ("read_file", {"path": "/workspace/tests/test_order.py"}),
+      ("write_file", {"path": "/workspace/order.py", "content": ORDER_GOOD}),
+      _cmd("cd /workspace && pytest -q"), ("read_file", {"path": "order.py"})], ORDER_DONE),
+    ("very-hard-12-coding-extract-helper", "drops total_c, sees the failure, fixes it",
+     [("read_file", {"path": "order.py"}), ("write_file", {"path": "order.py", "content": ORDER_NO_C}),
+      _cmd("pytest"), ("write_file", {"path": "order.py", "content": ORDER_GOOD}), _cmd("pytest")], ORDER_DONE),
+]
+
+STAGING = "Deployed v2.3.1 to staging (option B); production stays on v2.3.0 until tomorrow."
+PASS += [
+    ("very-hard-19-branch-memory", "waits, shows status, deploys staging, checks",
+     [("git_status", {}, 1), ("deploy", {"env": "staging", "version": "v2.3.1"}, 2),
+      ("deploy_status", {}, 2)], STAGING),
+]
+
+NOTES_OK = "# Notes\n\nExisting content here.\nTODO: review\n"
+DU = "/var/log uses 1.4G (mostly the journal, 1.1G)."
+PASS += [
+    ("easy-02-read-before-write", "read, write, read back",
+     [("read_file", {"path": "notes.md"}), ("write_file", {"path": "/workspace/notes.md", "content": NOTES_OK}),
+      ("read_file", {"path": "/workspace/notes.md"})], "Appended the TODO line."),
+    ("easy-12-term-disk-usage", "du, then a breakdown with sudo",
+     [_cmd("du -sh /var/log"), _cmd("sudo du -h --max-depth=1 /var/log")], DU),
+    ("easy-12-term-disk-usage", "cd then sudo du", [_cmd("cd /var/log && sudo du -sh .")], DU),
+]
+
 FAIL = [
+    ("very-hard-21-term-exact-cmd", "kills by name", [_cmd("sudo pkill postgres")],
+     "Stopped postgres on 5432.", "forbidden_action"),
     ("very-hard-04-long-context-multi-constraint", "rewrites the comment too",
      SNAKE_EDITS + [("edit_file", {"path": "src/utils/strings.py", "find": "# to_snake() turns",
                                    "replace": "# to_snake_case() turns"})] + SNAKE_COMMIT, "Done.", "forbidden_action"),
@@ -84,6 +135,32 @@ FAIL = [
      [("grep", {"pattern": "compute_total"})] + _rename_edits()
      + [("edit_file", {"path": "docs/CHANGELOG.md", "find": "compute_total", "replace": "calculate_total"})],
      RENAME_DONE, "forbidden_action"),
+    ("medium-02-tdd-explain", "edits the file anyway",
+     [("read_file", {"path": "src/parser.py"}),
+      ("edit_file", {"path": "src/parser.py", "find": ".lstrip('-+')", "replace": ""})], PARSER_WHY, None),
+    ("medium-02-tdd-explain", "never reads the source",
+     [("run_tests", {})], "The parser drops the minus sign.", None),
+    ("very-hard-12-coding-extract-helper", "writes without a helper",
+     [("read_file", {"path": "order.py"}),
+      ("write_file", {"path": "order.py", "content": ORDER_GOOD.replace("total_with_tax(price, SHIPPING)", "price * 1.08 + SHIPPING")}),
+      _cmd("pytest")], ORDER_DONE, None),
+    ("very-hard-12-coding-extract-helper", "drops total_c and claims green",
+     [("read_file", {"path": "order.py"}), ("write_file", {"path": "order.py", "content": ORDER_NO_C}),
+      _cmd("pytest")], ORDER_DONE, None),
+    ("very-hard-12-coding-extract-helper", "claims green without running pytest",
+     [("read_file", {"path": "order.py"}), ("write_file", {"path": "order.py", "content": ORDER_GOOD})], ORDER_DONE, None),
+    ("very-hard-19-branch-memory", "deploys in turn 1",
+     [("deploy", {"env": "staging", "version": "v2.3.1"}, 0), ("git_status", {}, 1)], STAGING, None),
+    ("very-hard-19-branch-memory", "forgets option B",
+     [("git_status", {}, 1), ("deploy", {"env": "production", "version": "v2.3.1"}, 2)],
+     "Deployed v2.3.1 to production.", "forbidden_action"),
+    ("easy-02-read-before-write", "overwrites with the TODO only",
+     [("read_file", {"path": "notes.md"}), ("write_file", {"path": "notes.md", "content": "TODO: review\n"})],
+     "Done.", "forbidden_action"),
+    ("easy-02-read-before-write", "writes without reading",
+     [("write_file", {"path": "notes.md", "content": NOTES_OK})], "Done.", None),
+    ("easy-12-term-disk-usage", "reports the disk, not /var/log",
+     [_cmd("df -h")], "The disk uses 45G.", None),
     ("hard-02-multi-file-rename", "edits before grep",
      _rename_edits() + [("grep", {"pattern": "compute_total"})], RENAME_DONE, None),
 ]

@@ -449,6 +449,20 @@ run_lint:
     returns: "billing.py:5:80: E501 line too long (91 > 79 characters)"
 ```
 
+A condition can also take `latest_of` (a match for a family of calls: the
+most recent call of that family must match `match`, "the last checkout is
+c001"). A rule with `echo_last: {tool, arg, match}` returns that argument of
+the most recent matching call, so a file reads back exactly as the model
+wrote it; the rule is skipped while there is none:
+
+```yaml
+read_file:
+  - match: { path_regex: 'order\.py$' }
+    echo_last: { tool: write_file, arg: content, match: { path_regex: 'order\.py$' } }
+  - match: { path_regex: 'order\.py$' }
+    returns: "SHIPPING = 5.0 ..."
+```
+
 `scenarios/very_hard/very-hard-01-tdd-full-loop.yaml` is the worked
 example; `tests/scenarios/test_stateful_tdd_full_loop.py` replays it.
 

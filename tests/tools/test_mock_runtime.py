@@ -201,3 +201,22 @@ def test_when_and_unless_follow_earlier_calls_and_their_args():
     assert m.respond("lint", {})[0] == "clean"
     m.respond("revert", {})
     assert m.respond("read", {})[0] == "old"
+
+
+def test_echo_last_reads_back_what_was_written():
+    from toolery.core.models import ToolResponseRule
+    from toolery.tools.mock_runtime import MockToolRuntime
+    rules = {"read": [ToolResponseRule(match={"path_regex": "a\\.py$"},
+                                       echo_last={"tool": "write", "arg": "content",
+                                                  "match": {"path_regex": "a\\.py$"}}),
+                      ToolResponseRule(match="any", returns="original")]}
+    sc = Scenario(id="t-01-echo", title="t", tier=Tier.EASY, category=Category.CODING, domain="generic",
+                  description="d", prompt="p", tools=["read", "write"],
+                  budget=Budget(max_tool_calls=9, max_turns=9, timeout_seconds=30),
+                  tool_responses=rules, scoring=Scoring(required=[]))
+    m = MockToolRuntime(sc)
+    assert m.respond("read", {"path": "a.py"})[0] == "original"
+    m.respond("write", {"path": "b.py", "content": "other"})
+    assert m.respond("read", {"path": "a.py"})[0] == "original"
+    m.respond("write", {"path": "/w/a.py", "content": "mine"})
+    assert m.respond("read", {"path": "a.py"}) == ("mine", "text")

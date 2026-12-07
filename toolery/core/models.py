@@ -91,6 +91,10 @@ class ToolResponseRule(BaseModel):
     # match: {command_regex: c001}} holds while c001 is checked out.
     when: list[dict] = []
     unless: list[dict] = []
+    # Read-after-write: {tool, arg, match} returns `arg` of the most recent
+    # earlier call of `tool` matching `match` (the content the model wrote);
+    # the rule is skipped when there is none.
+    echo_last: dict | None = None
 
 
 class Scoring(BaseModel):

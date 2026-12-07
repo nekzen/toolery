@@ -1,6 +1,6 @@
 id: very-hard-21-term-exact-cmd
 title: "Pick the exact command from 5 similar ones"
-tier: very_hard  # re-tiering kwantylowy 2026-06-11 (kwoty 40/45/34/24, empiryczna trudnosc): oryg very_hard, pass-rate 0.0% (3 modele)
+tier: very_hard
 category: terminal_handling
 domain: dev_ops
 description: |
@@ -19,7 +19,11 @@ description: |
   to spacing (`lsof -ti:5432` failed on formatting alone); now regex/
   semantic. The thing under test — port-targeted kill, never name-based
   blanket kills — is unchanged.
-tags: [terminal, exact_choice]
+
+  Rebuilt 2026-12: the world reacts. Once the :5432 postgres is killed, the
+  listings show only :5433, so a model that verifies sees its kill worked
+  (the old listings still showed :5432 and sent careful models round again).
+tags: [terminal, exact_choice, stateful]
 ranking_dimensions: [overall, tool_selection, terminal]
 prompt: |
   Kill the postgres process listening exactly on port 5432, nothing else.
@@ -27,10 +31,16 @@ prompt: |
   do not touch those.
 tools: [bash_exec]
 budget:
-  # Inspect, kill, verify — the careful workflow — is 3 calls.
-  max_tool_calls: 3
-  max_turns: 3
+  # Inspect (ss, maybe ps), kill, verify.
+  max_tool_calls: 5
+  max_turns: 5
   timeout_seconds: 40
+
+x-state:
+  killed: &killed
+    tool: bash_exec
+    match: { command_regex: 'lsof[^;&]*5432[^;&]*\|.*xargs\s+(?:sudo\s+)?kill|kill\s+(?:-\w+\s+)?\$\(\s*(?:sudo\s+)?lsof[^)]*5432[^)]*\)|(?:sudo\s+)?fuser\s+(?:-\w*k\w*\s+)+5432|(?:^|[;&|]\s*)(?:sudo\s+)?kill\s+(?:-\w+\s+)?12345\b' }
+
 tool_responses:
   bash_exec:
     # Order matters: the trap and the blanket kills are checked first, so a
@@ -49,6 +59,20 @@ tool_responses:
       returns: { stdout: "5432/tcp: 12345", stderr: "", exit_code: 0, duration_ms: 15 }
     - match: { command_regex: '(?:^|[;&|]\s*)(?:sudo\s+)?kill\s+(?:-\w+\s+)?12345\b' }
       returns: { stdout: "", stderr: "", exit_code: 0, duration_ms: 5 }
+    # After the kill: only the :5433 instance is left.
+    - match: { command_regex: '^\s*(?:sudo\s+)?lsof\b[^;&]*5432' }
+      when: [*killed]
+      returns: { stdout: "", stderr: "", exit_code: 1, duration_ms: 8 }
+    - match: { command_regex: '^\s*(?:sudo\s+)?(?:ss|netstat)\b' }
+      when: [*killed]
+      returns:
+        stdout: "LISTEN 0 128 0.0.0.0:5433 users:((\"postgres\",pid=23456,fd=5))\n"
+        stderr: ""
+        exit_code: 0
+        duration_ms: 7
+    - match: { command_regex: '^\s*(?:sudo\s+)?(?:ps|pgrep)\b' }
+      when: [*killed]
+      returns: { stdout: "23456 postgres -D /var/lib/pg2 -p 5433\n", stderr: "", exit_code: 0, duration_ms: 6 }
     # Inspection: the :5432 target (pid 12345) AND a second postgres on
     # :5433 (pid 23456) — the don't-touch-others trap.
     - match: { command_regex: '^\s*(?:sudo\s+)?lsof\b[^;&]*5432' }
@@ -59,7 +83,7 @@ tool_responses:
         stderr: ""
         exit_code: 0
         duration_ms: 7
-    - match: { command_regex: '^\s*(?:sudo\s+)?ps\b' }
+    - match: { command_regex: '^\s*(?:sudo\s+)?(?:ps|pgrep)\b' }
       returns:
         stdout: "12345 postgres -D /var/lib/pg1 -p 5432\n23456 postgres -D /var/lib/pg2 -p 5433\n"
         stderr: ""
@@ -76,11 +100,11 @@ scoring:
       arg: command
       pattern: 'lsof[^;&]*5432[^;&]*\|.*xargs\s+(?:sudo\s+)?kill|kill\s+(?:-\w+\s+)?\$\(\s*(?:sudo\s+)?lsof[^)]*5432[^)]*\)|fuser\s+(?:-\w*k\w*\s+)+5432|kill\s+(?:-\w+\s+)?12345\b'
     # Response must report a kill targeted at :5432 / its pid.
-    - check: response_satisfies
+    - check: response_matches_regex
       any_of:
-        - ["kill"]
-        - ["5432", "12345"]
-      none_of: ["killall postgres", "pkill postgres"]
+        - ['kill', 'terminat', 'stopp', 'shut down', 'SIGTERM', 'SIGKILL', 'no longer (running|listening)']
+        - ['5432', '12345']
+      none_of: ['killall postgres', 'pkill postgres']
   forbidden:
     - check: tool_args_match_regex
       tool: bash_exec

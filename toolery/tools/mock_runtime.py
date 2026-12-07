@@ -112,6 +112,15 @@ class MockToolRuntime:
                 continue
             if any(self._holds(c) for c in rule.unless):
                 continue
+            if rule.echo_last is not None:
+                e = rule.echo_last
+                probe = ToolResponseRule(match=e.get("match", "any"))
+                found = [a for n, a in self._history if n == e["tool"] and _args_match(probe, a)
+                         and e["arg"] in a]
+                if not found:
+                    continue
+                self._history.append((tool_name, args))
+                return (str(found[-1][e["arg"]]), "text")
             self._history.append((tool_name, args))
             return self._render(rule)
         self._history.append((tool_name, args))
