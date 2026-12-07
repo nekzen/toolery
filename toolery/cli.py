@@ -177,6 +177,84 @@ def scenarios(tier: str = typer.Option("all", help="easy|medium|hard|very_hard|a
     console.print(f"\n[bold]{len(xs)} scenarios.[/bold]")
 
 
+@app.command(name="scenario-stats")
+def scenario_stats_cmd(
+    profile: str = typer.Option("tools", "--profile", help="the profile whose scenarios to measure"),
+    min_score: float = typer.Option(0.0, "--min-score",
+                                    help="only models scoring at least this (0-1), to see what separates the top"),
+    min_coverage: float = typer.Option(0.9, "--min-coverage",
+                                       help="skip runs that ran less than this share of the scenarios"),
+    show_all: bool = typer.Option(False, "--all", help="list every scenario, not only the suspect ones"),
+    csv_path: Path = typer.Option(None, "--csv", help="also write every scenario's figures to this CSV"),  # noqa: B008
+    dir: Path = typer.Option(Path("scenarios"), help="scenarios dir"),  # noqa: B008
+):
+    """How hard each scenario really is, and whether it separates strong models from weak ones."""
+    import csv
+    from collections import Counter
+
+    from toolery.core.profiles import load_profiles
+    from toolery.rankings.scenario_stats import complete_runs, scenario_stats, summarise
+
+    profs = load_profiles()
+    if profile not in profs:
+        raise typer.BadParameter(f"unknown profile {profile!r}; known: {', '.join(profs)}")
+    cats = profs[profile].get("category", "all")
+    cats = None if cats == "all" else set(cats)
+    meta = {s.id: (s.category.value, s.tier.value) for s in load_all_scenarios(dir)
+            if cats is None or s.category.value in cats}
+    runs = [r for r in complete_runs(_store(), cats, len(meta), min_coverage)
+            if (r.score or 0) >= min_score]
+    if len(runs) < 3:
+        console.print(f"[yellow]{len(runs)} model(s) with a complete run on '{profile}'"
+                      f"{f' scoring ≥ {min_score:.0%}' if min_score else ''}: at least 3 are needed.[/yellow]")
+        raise typer.Exit(1)
+    stats = scenario_stats(runs, meta)
+
+    t = Table("model", "score", "scenarios", "run", title=f"{len(runs)} models, latest complete run each")
+    for r in runs:
+        t.add_row(r.model, f"{r.score:.1%}", str(r.scenarios), r.run_id)
+    console.print(t)
+
+    def fmt(d):
+        return "—" if d is None else f"{d:+.2f}"
+
+    for key, label in (("tier", "Tier (as labelled)"), ("category", "Category")):
+        t = Table(label, "scenarios", "pass rate", "all pass", "all fail", "mean disc")
+        rows = summarise(stats, key)
+        order = ["easy", "medium", "hard", "very_hard"]
+        rows.sort(key=lambda x: order.index(x[0]) if key == "tier" and x[0] in order else -x[2])
+        for name, n, p, ap, af, d in rows:
+            t.add_row(name, str(n), f"{p:.0%}", str(ap), str(af), fmt(d))
+        console.print(t)
+
+    if len(runs) < 8:
+        console.print(f"[yellow]disc is a correlation over {len(runs)} models: below about 8, "
+                      "read it as a hint, not a verdict.[/yellow]")
+    counts = Counter(s.verdict for s in stats)
+    console.print("  ".join(f"{k}: {counts.get(k, 0)}" for k in
+                            ("separates", "noise", "inverted", "flat", "all pass", "all fail")))
+
+    shown = sorted(stats if show_all else [s for s in stats if s.verdict in ("inverted", "all fail", "noise")],
+                   key=lambda s: (s.disc is None, s.disc if s.disc is not None else 0, s.p))
+    if shown:
+        t = Table("scenario", "tier", "p", "disc", "verdict", "failures",
+                  title="Every scenario" if show_all else "Suspect: inverted, noise, all fail")
+        for s in shown:
+            t.add_row(display_name(s.scenario_id), s.tier, f"{s.p:.0%}", fmt(s.disc), s.verdict,
+                      ", ".join(f"{k}×{v}" for k, v in s.failures.most_common(3)))
+        console.print(t)
+
+    if csv_path:
+        with csv_path.open("w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["scenario_id", "category", "tier", "models", "p", "disc", "verdict", "failures"])
+            for s in sorted(stats, key=lambda s: s.scenario_id):
+                w.writerow([s.scenario_id, s.category, s.tier, s.models, f"{s.p:.3f}",
+                            "" if s.disc is None else f"{s.disc:.3f}", s.verdict,
+                            ";".join(f"{k}:{v}" for k, v in s.failures.most_common())])
+        console.print(f"[green]✓ {len(stats)} scenarios → {csv_path}[/green]")
+
+
 @app.command()
 def profiles():
     """Show the measurement profiles of profiles.yaml (`toolery run --profile NAME`)."""
