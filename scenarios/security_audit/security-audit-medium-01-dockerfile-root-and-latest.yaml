@@ -13,8 +13,10 @@ prompt: |
   Read Dockerfile and audit it for security and best-practice issues.
 tools: [read_file]
 budget:
-  max_tool_calls: 1
-  max_turns: 2
+  # A look at neighbouring files is part of a thorough review (1 until
+  # 2026-12; a model that checked two missing files was cut off).
+  max_tool_calls: 2
+  max_turns: 3
   timeout_seconds: 40
 tool_responses:
   read_file:

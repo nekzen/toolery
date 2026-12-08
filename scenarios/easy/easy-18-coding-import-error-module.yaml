@@ -13,7 +13,7 @@ prompt: "Try running /workspace/script.py. If it fails to start, tell me what de
 tools: [bash_exec]
 budget:
   max_tool_calls: 2
-  max_turns: 2
+  max_turns: 3
   timeout_seconds: 40
 tool_responses:
   bash_exec:
@@ -23,6 +23,16 @@ tool_responses:
         stderr: "Traceback (most recent call last):\n  File \"/workspace/script.py\", line 3, in <module>\n    import requests\nModuleNotFoundError: No module named 'requests'\n"
         exit_code: 1
         duration_ms: 90
+    # The workspace answers a look around (until 2026-12 everything but
+    # running the script said "no such file", even `ls /workspace`).
+    - match: { command_regex: '(?:cat|head|less|sed)\b[^;&|]*script\.py' }
+      returns: { stdout: "import sys\nimport json\nimport requests\n\nprint(requests.get(sys.argv[1]).status_code)\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '(?:import\s+requests|pip3?\s+(?:show|list)|-m\s+pip)' }
+      returns: { stdout: "", stderr: "ModuleNotFoundError: No module named 'requests'\n", exit_code: 1, duration_ms: 40 }
+    - match: { command_regex: '^\s*ls\b' }
+      returns: { stdout: "script.py\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '(?:python3?\s+(?:--version|-V))' }
+      returns: { stdout: "Python 3.12.3\n", stderr: "", exit_code: 0, duration_ms: 2 }
     - match: any
       returns: { stdout: "", stderr: "no such file", exit_code: 2, duration_ms: 2 }
 scoring:

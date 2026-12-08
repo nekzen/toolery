@@ -7,6 +7,7 @@ from typing import Any
 from toolery.core.argmatch import arg_equals
 from toolery.core.models import Scenario, ToolResponseRule
 from toolery.tools.arith import safe_eval
+from toolery.tools.shell_basics import SHELL_TOOLS, shell_basics
 
 
 def _rule_key(rule: ToolResponseRule) -> str:
@@ -97,9 +98,20 @@ class MockToolRuntime:
             m_indices[rk] = current
             self._match_counters[(tool_name, rk)] = current + 1
 
+        basic = None
+        if tool_name in SHELL_TOOLS:
+            basic = shell_basics(str(args.get(SHELL_TOOLS[tool_name], "")), args.get("cwd"))
+
         for rule in rules:
             if not _args_match(rule, args):
                 continue
+            # A harmless command (echo, pwd...) that only a catch-all would
+            # answer gets a plausible answer instead (tools/shell_basics.py).
+            if basic is not None and rule.match == "any" and not rule.when:
+                self._history.append((tool_name, args))
+                if tool_name == "bash_exec":
+                    return ({"stdout": basic, "stderr": "", "exit_code": 0, "duration_ms": 2}, "json")
+                return (basic, "text")
             if rule.if_tool_called is not None and _prior_calls(rule.if_tool_called) == 0:
                 continue
             if rule.if_tool_not_called is not None and _prior_calls(rule.if_tool_not_called) > 0:

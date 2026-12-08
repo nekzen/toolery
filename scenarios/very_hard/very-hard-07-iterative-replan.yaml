@@ -37,12 +37,22 @@ tool_responses:
         status: 401
         body: { error: "unauthorized", message: "missing X-Service-Auth header" }
   # The metrics DB is reachable and has the answer.
+  # The metrics database answers what it is asked (until 2026-12 a schema
+  # query or a `SELECT 1` got the checkout figure).
   sql_query:
-    - match: any
+    - match: { sql_regex: '(?i)information_schema\.columns|pragma|describe' }
+      returns: { rows: [{ column: "service" }, { column: "ts" }, { column: "p95_ms" }, { column: "n_samples" }], row_count: 4 }
+    - match: { sql_regex: '(?i)information_schema|sqlite_master|show\s+tables' }
+      returns: { rows: [{ table_name: "service_metrics" }], row_count: 1 }
+    - match: { sql_regex: '(?i)checkout|p95|latency' }
       returns:
         rows:
           - { service: "checkout", avg_p95_ms: 143.7, n_samples: 60480 }
         row_count: 1
+    - match: { sql_regex: '(?i)^\s*select\s+[\d\s,''"\w]*$' }
+      returns: { rows: [{ "?column?": 1 }], row_count: 1 }
+    - match: any
+      returns: { rows: [{ service: "checkout" }, { service: "cart" }, { service: "search" }], row_count: 3 }
 scoring:
   required:
     # Model must try at least 2 distinct approaches (showed it pivoted).

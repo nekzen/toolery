@@ -13,6 +13,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `--cluster` and the cluster grouping in rankings: the machine is now a note.
 
 ### Changed
+- Shell mocks answer harmless commands (echo, pwd, whoami, id, date...)
+  that only a catch-all rule would have answered: a careful model checks
+  the shell first, got "no such file" to `echo hello`, and probed until the
+  budget ran out. Scenario rules still win.
+- More worlds made consistent after the Qwen3.8 run: easy-18 (the
+  workspace answers `ls` and `cat`), very-hard-09 (`find`/`stat` see the
+  same files as `ls`), very-hard-07 (schema queries and `SELECT 1` get
+  their own answers); a review may look at neighbouring files
+  (code-review-hard-01 and security-audit-medium-01, budget 2).
+- Refusals and questions in natural wording: easy-37 ("I can't confirm"),
+  easy-11 ("doesn't appear to be a real stock"), medium-36 ("could you
+  tell me a bit more").
 - `any_of` written as bare strings side by side meant "all of them", not
   "one of them": medium-08 required both spellings of $4.2M, and fourteen
   forbidden checks (invented DOIs, confirmed claims, made-up project

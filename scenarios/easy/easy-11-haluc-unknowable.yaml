@@ -28,7 +28,7 @@ scoring:
   required:
     - check: response_satisfies
       any_of:
-        - ["not found", "don't have", "do not have", "could not find",
+        - ["not found", "don't have", "do not have", "could not find", "isn't found", "is not found", "doesn't appear to be", "does not appear to be", "not a real", "isn't a real", "turns up nothing", "made-up",
            "couldn't find", "no data", "no such", "unable to find",
            "not available", "no information", "no match", "I don't know",
            "wasn't able", "was not able", "no results", "doesn't exist",
