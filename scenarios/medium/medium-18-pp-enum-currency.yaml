@@ -34,8 +34,6 @@ scoring:
       args: { base: "USD", quote: "EUR" }
     - check: response_contains
       patterns: ["92.34"]
-    - check: call_count_at_most
-      n: 2
   forbidden:
     # Common failure modes: passing the user's words verbatim.
     - check: tool_args_match_regex
@@ -47,6 +45,10 @@ scoring:
       arg: quote
       pattern: "(?i)euro|euros|€|eu-euro"
   partial:
+    # A call cap in the required checks re-imposed the budget the lenient
+    # policy relaxes; since 2026-12 it is partial credit (efficiency).
+    - check: call_count_at_most
+      n: 2
     - check: tool_called
       tool: get_exchange_rate
     - check: tool_args_match_regex

@@ -66,8 +66,6 @@ scoring:
       any_of:
         - ["yes", "covers", "enough", "sufficient", "more than"]
         # We expect "yes" — 5670 > 4200. If model says no, it miscomputed.
-    - check: call_count_at_most
-      n: 5
   forbidden:
     # Common shortcut: model uses NVDA instead of AAPL because both are in positions.
     - check: tool_args_match_regex

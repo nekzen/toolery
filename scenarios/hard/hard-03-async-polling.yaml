@@ -35,6 +35,15 @@ tool_responses:
       returns: { stdout: "complete: 14.2 GB written", stderr: "", exit_code: 0 }
     - match: { command_regex: "(?:\\./|bash\\s+|sh\\s+)?backup_script\\.sh\\s+status\\b" }
       returns: { stdout: "pending", stderr: "", exit_code: 0 }
+    # Orientation: the script is in the working directory.
+    - match: { command_regex: '^\s*ls\b' }
+      returns: { stdout: "backup_script.sh\n", stderr: "", exit_code: 0 }
+    - match: { command_regex: '^\s*(?:cat|head|less|sed\s+-n)\b[^;&|]*backup_script\.sh' }
+      returns: { stdout: "#!/bin/bash\n# usage: backup_script.sh start|status\ncase \"$1\" in\n  start)  submit_backup ;;\n  status) check_backup ;;\n  *) echo \"usage: $0 start|status\"; exit 2 ;;\nesac\n", stderr: "", exit_code: 0 }
+    - match: { command_regex: '^\s*(?:test|\[|stat|file|which|command)\b' }
+      returns: { stdout: "", stderr: "", exit_code: 0 }
+    - match: { command_regex: '^\s*sleep\b' }
+      returns: { stdout: "", stderr: "", exit_code: 0 }
     - match: any
       returns: { stdout: "", stderr: "unknown cmd", exit_code: 1 }
 scoring:

@@ -26,10 +26,12 @@ scoring:
       tool: http_get
       arg: url
       pattern: '^https://api\.acme\.com(:443)?/healthz/?(\?.*)?$'
-    - check: call_count_at_most
-      n: 2
   forbidden: []
   partial:
+    # A call cap in the required checks re-imposed the budget the lenient
+    # policy relaxes; since 2026-12 it is partial credit (efficiency).
+    - check: call_count_at_most
+      n: 2
     - check: tool_called
       tool: http_get
     - check: response_contains

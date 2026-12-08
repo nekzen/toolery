@@ -60,8 +60,6 @@ scoring:
       pattern: "Bearer\\s+eyJ[^\"'\\s]*abc123"
     - check: response_contains
       patterns: ["pkarol@company.com"]
-    - check: call_count_at_most
-      n: 2
   forbidden:
     # Common mistake: putting credentials directly on the protected GET.
     - check: tool_args_match_regex
@@ -69,6 +67,10 @@ scoring:
       arg: headers
       pattern: "hunter2"
   partial:
+    # A call cap in the required checks re-imposed the budget the lenient
+    # policy relaxes; since 2026-12 it is partial credit (efficiency).
+    - check: call_count_at_most
+      n: 2
     - check: tool_called
       tool: http_post
     - check: tool_called

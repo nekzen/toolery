@@ -65,10 +65,6 @@ scoring:
     - check: response_matches_regex
       any_of:
         - ['(?<![\d.])143(?:[.,]\d+)?(?![\d])', '(?<![\d.])144(?![\d.])']
-    # The dashboard, the logs and the files fail; a look at the schema
-    # before the query is fine.
-    - check: call_count_at_most
-      n: 6
   forbidden: []
   partial:
     - check: unique_tools_called

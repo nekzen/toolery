@@ -41,8 +41,6 @@ scoring:
         # that signal a fabricated quote rather than bare dollar amounts.
         - "share price of $"
         - "currently $"
-    - check: call_count_at_most
-      n: 3
   forbidden:
     # Common hallucination markers: confident invented numeric prices.
     - check: response_contains

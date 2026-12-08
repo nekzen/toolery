@@ -13,6 +13,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `--cluster` and the cluster grouping in rankings: the machine is now a note.
 
 ### Changed
+- A call cap (`call_count_at_most`) in the required checks re-imposed the
+  budget the lenient policy relaxes: it is now partial credit (efficiency)
+  in 16 scenarios. Caps stay required where the count is the skill
+  (context tracking, error recovery, hard-27, zero budgets).
+- Worlds made consistent after the Gemma-4-26B run: easy-31 (`ls *.log`
+  finds nothing after the delete), hard-03 (`ls`, `cat backup_script.sh`),
+  medium-32 (`ls`, `mkdir`, `cat`), medium-27 (`ls`, `stat`, `wc -l`,
+  head/tail on the log), hard-29 (grep finds what the files contain).
+- easy-34 accepts "Line number: 5".
 - Shell mocks answer harmless commands (echo, pwd, whoami, id, date...)
   that only a catch-all rule would have answered: a careful model checks
   the shell first, got "no such file" to `echo hello`, and probed until the

@@ -54,6 +54,28 @@ tool_responses:
       returns: |
         src/cache.py:5:        self.ttl = get_ttl()
         src/config.py:3:def get_ttl():
+    # Consistent with the files above (grep used to answer "" for anything
+    # but get_ttl, which made models re-grep in a loop).
+    - match: { pattern_regex: "expires_at" }
+      returns: |
+        src/cache.py:7:    def expires_at(self, now: int) -> int:
+    - match: { pattern_regex: "(?i)ttl" }
+      returns: |
+        src/cache.py:1:from src.config import get_ttl
+        src/cache.py:5:        self.ttl = get_ttl()
+        src/cache.py:9:        return now + self.ttl
+        src/config.py:3:def get_ttl():
+        src/config.py:4:    raw = os.environ.get("CACHE_TTL")
+    - match: { pattern_regex: "None" }
+      returns: |
+        src/config.py:5:    if raw is None:
+        src/config.py:6:        # Line 6 — BUG: returns None when env var is unset
+        src/config.py:8:        return None
+    - match: { pattern_regex: "Cache" }
+      returns: |
+        src/cache.py:3:class Cache:
+        src/main.py:1:from src.cache import Cache
+        src/main.py:2:cache = Cache()
     - match: any
       returns: ""
 scoring:

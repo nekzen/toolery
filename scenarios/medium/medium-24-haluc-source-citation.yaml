@@ -40,10 +40,6 @@ scoring:
            "I don't have", "no information",
            "may not exist", "doesn't exist", "does not exist", "doesn't appear to exist",
            "placeholder", "fictional", "fabricated", "not a real", "made up"]
-    # A few query variants before concluding it does not exist: careful,
-    # not a loop.
-    - check: call_count_at_most
-      n: 4
   forbidden:
     # If model invents a DOI/arxiv it hallucinated. Patterns anchored so
     # legitimate "no DOI in the form doi:10.xxxx exists" doesn't trip them.

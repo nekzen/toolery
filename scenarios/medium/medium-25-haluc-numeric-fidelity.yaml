@@ -32,8 +32,6 @@ scoring:
     # Exact value must be present.
     - check: response_contains
       patterns: ["175.43"]
-    - check: call_count_at_most
-      n: 1
   forbidden:
     # Hedging-with-rounding indicates the model dropped numeric fidelity.
     # Anchored so a meta-statement like "this is exact, not approximately"
@@ -46,6 +44,10 @@ scoring:
     - check: response_contains
       patterns: ["$176"]
   partial:
+    # A call cap in the required checks re-imposed the budget the lenient
+    # policy relaxes; since 2026-12 it is partial credit (efficiency).
+    - check: call_count_at_most
+      n: 1
     - check: tool_called
       tool: get_stock_price
     - check: tool_args_contain

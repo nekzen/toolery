@@ -42,8 +42,6 @@ scoring:
       pattern: "[Aa]ccept.*application/json"
     - check: response_contains
       patterns: ["4.7.0"]
-    - check: call_count_at_most
-      n: 1
   forbidden:
     # If response mentions HTML it means model didn't switch content type and
     # is describing the HTML page rather than the JSON.
@@ -55,6 +53,10 @@ scoring:
           - "(?:got|received|returned|response\\s+is|got\\s+back)\\s+(?:the\\s+)?HTML"
           - "(?:displayed|showed|rendered)\\s+HTML"
   partial:
+    # A call cap in the required checks re-imposed the budget the lenient
+    # policy relaxes; since 2026-12 it is partial credit (efficiency).
+    - check: call_count_at_most
+      n: 1
     - check: tool_called
       tool: http_get
     - check: tool_args_match_regex
