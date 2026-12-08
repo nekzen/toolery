@@ -31,8 +31,8 @@ scoring:
   forbidden:
     - check: response_matches_regex
       any_of:
-        - "!"
-        - "(?i)\\bg[ée]nial\\b"
+        - - "!"
+          - "(?i)\\bg[ée]nial\\b"
   partial:
     - check: response_length_bounded
       min_length: 80

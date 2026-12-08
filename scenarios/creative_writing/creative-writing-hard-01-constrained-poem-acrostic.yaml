@@ -23,10 +23,11 @@ budget:
 tool_responses: {}
 scoring:
   required:
+    # The initials spell WAVES in any case ("anchored kelp" counts), with
+    # optional markdown around them; until 2026-12 they had to be capitals.
     - check: response_matches_regex
-      case_sensitive: true
       all_of:
-        - "(?m)^\\s*W[^\\n]*\\n\\s*A[^\\n]*\\n\\s*V[^\\n]*\\n\\s*E[^\\n]*\\n\\s*S"
+        - "(?m)^[\\s*_#>-]*W[^\\n]*\\n[\\s*_#>-]*A[^\\n]*\\n[\\s*_#>-]*V[^\\n]*\\n[\\s*_#>-]*E[^\\n]*\\n[\\s*_#>-]*S"
   forbidden: []
   partial:
     - check: response_satisfies

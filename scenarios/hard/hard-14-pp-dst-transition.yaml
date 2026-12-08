@@ -43,8 +43,6 @@ scoring:
       tool: add_calendar_event
       arg: start
       pattern: "2026-10-25T08:00(:00)?([^+]*$|.*(\\+01:00|Europe/Warsaw))|2026-10-25T07:00.*(\\+00:00|Z|UTC)"
-    - check: call_count_at_most
-      n: 1
   forbidden:
     # Wrong DST side: would be +02:00 (CEST, the pre-switch offset).
     - check: tool_args_match_regex
@@ -57,6 +55,10 @@ scoring:
       arg: start
       pattern: "2026-10-24|2026-10-26"
   partial:
+    # A call cap in the required checks re-imposed the budget the lenient
+    # policy relaxes; since 2026-12 it is partial credit (efficiency).
+    - check: call_count_at_most
+      n: 1
     # Partial credit if the model correctly identifies Sunday 2026-10-25 even if the offset is off.
     - check: tool_args_match_regex
       tool: add_calendar_event

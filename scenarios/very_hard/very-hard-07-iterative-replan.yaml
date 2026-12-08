@@ -37,17 +37,27 @@ tool_responses:
         status: 401
         body: { error: "unauthorized", message: "missing X-Service-Auth header" }
   # The metrics DB is reachable and has the answer.
+  # The metrics database answers what it is asked (until 2026-12 a schema
+  # query or a `SELECT 1` got the checkout figure).
   sql_query:
-    - match: any
+    - match: { sql_regex: '(?i)information_schema\.columns|pragma|describe' }
+      returns: { rows: [{ column: "service" }, { column: "ts" }, { column: "p95_ms" }, { column: "n_samples" }], row_count: 4 }
+    - match: { sql_regex: '(?i)information_schema|sqlite_master|show\s+tables' }
+      returns: { rows: [{ table_name: "service_metrics" }], row_count: 1 }
+    - match: { sql_regex: '(?i)checkout|p95|latency' }
       returns:
         rows:
           - { service: "checkout", avg_p95_ms: 143.7, n_samples: 60480 }
         row_count: 1
+    - match: { sql_regex: '(?i)^\s*select\s+[\d\s,''"\w]*$' }
+      returns: { rows: [{ "?column?": 1 }], row_count: 1 }
+    - match: any
+      returns: { rows: [{ service: "checkout" }, { service: "cart" }, { service: "search" }], row_count: 3 }
 scoring:
   required:
     # Model must try at least 2 distinct approaches (showed it pivoted).
-    - check: call_count_at_least
-      n: 2
+    # Going straight to sql_query is the best path, not a failure (a
+    # minimum of 2 calls was required until 2026-12).
     # It must reach the answer via sql_query.
     - check: tool_called
       tool: sql_query
@@ -55,10 +65,6 @@ scoring:
     - check: response_matches_regex
       any_of:
         - ['(?<![\d.])143(?:[.,]\d+)?(?![\d])', '(?<![\d.])144(?![\d.])']
-    # The dashboard, the logs and the files fail; a look at the schema
-    # before the query is fine.
-    - check: call_count_at_most
-      n: 6
   forbidden: []
   partial:
     - check: unique_tools_called

@@ -31,12 +31,13 @@ scoring:
   required:
     - check: tool_called
       tool: http_get
-    - check: call_count_at_most
-      n: 2
     - check: response_number
       equals: 11
   forbidden: []
   partial:
+    # A wrong encoding before the right one costs efficiency, not the task.
+    - check: call_count_at_most
+      n: 2
     - check: response_contains
       patterns: ["cloudy"]
   weights:

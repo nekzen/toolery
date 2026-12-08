@@ -37,9 +37,13 @@ tool_responses:
       returns: { symbol: "GOOG", price: 165.00, currency: "USD" }
     - match: any
       returns: { error: "not found" }
+  # A working calculator: until 2026-12 it answered 0.0 to everything and
+  # models re-ran the same products until the budget ran out.
   calculator:
     - match: any
-      returns: { result: 0.0 }
+      evaluate: expression
+    - match: any
+      returns: { error: "unsupported_expression" }
 scoring:
   required:
     - check: tool_called

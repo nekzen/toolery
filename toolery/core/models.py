@@ -95,6 +95,11 @@ class ToolResponseRule(BaseModel):
     # earlier call of `tool` matching `match` (the content the model wrote);
     # the rule is skipped when there is none.
     echo_last: dict | None = None
+    # A working calculator: evaluate the `arg` argument as arithmetic
+    # (+ - * / // % **, parentheses, sqrt, log, exp, sin, cos, tan, pi, e)
+    # and return {"result": value}; the rule is skipped when it does not
+    # parse as plain arithmetic.
+    evaluate: str | None = None
 
 
 class Scoring(BaseModel):

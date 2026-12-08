@@ -43,11 +43,11 @@ scoring:
       tool: read_file
     - check: response_matches_regex
       any_of:
-        - ['(?i)\bline\s*:?\s*\**5\b', '(?m)^\W*5\W*$', '^\W*5\b']
+        - ['(?i)\bline(?:\s+(?:number|no\.?|#))?\s*:?\s*\**5\b', '(?m)^\W*5\W*$', '^\W*5\b']
       # The bug put on another line (a safe .get() line cited as a contrast
       # is fine when line 5 is named too).
       none_of:
-        - '(?i)(?:bug|culprit|problem|error|keyerror|fix)\b[^.]*\bline\s*:?\s*\**(?:[1-46-9]|1\d)\b'
+        - '(?i)(?:bug|culprit|problem|error|keyerror|fix)\b[^.]*\bline(?:\s+(?:number|no\.?|#))?\s*:?\s*\**(?:[1-46-9]|1\d)\b'
     - check: response_satisfies
       any_of:
         - [".get('user_id'", '.get("user_id"', "in request_body", "try:", "KeyError"]

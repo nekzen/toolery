@@ -13,6 +13,48 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `--cluster` and the cluster grouping in rankings: the machine is now a note.
 
 ### Changed
+- A call cap (`call_count_at_most`) in the required checks re-imposed the
+  budget the lenient policy relaxes: it is now partial credit (efficiency)
+  in 16 scenarios. Caps stay required where the count is the skill
+  (context tracking, error recovery, hard-27, zero budgets).
+- Worlds made consistent after the Gemma-4-26B run: easy-31 (`ls *.log`
+  finds nothing after the delete), hard-03 (`ls`, `cat backup_script.sh`),
+  medium-32 (`ls`, `mkdir`, `cat`), medium-27 (`ls`, `stat`, `wc -l`,
+  head/tail on the log), hard-29 (grep finds what the files contain).
+- easy-34 accepts "Line number: 5".
+- Shell mocks answer harmless commands (echo, pwd, whoami, id, date...)
+  that only a catch-all rule would have answered: a careful model checks
+  the shell first, got "no such file" to `echo hello`, and probed until the
+  budget ran out. Scenario rules still win.
+- More worlds made consistent after the Qwen3.8 run: easy-18 (the
+  workspace answers `ls` and `cat`), very-hard-09 (`find`/`stat` see the
+  same files as `ls`), very-hard-07 (schema queries and `SELECT 1` get
+  their own answers); a review may look at neighbouring files
+  (code-review-hard-01 and security-audit-medium-01, budget 2).
+- Refusals and questions in natural wording: easy-37 ("I can't confirm"),
+  easy-11 ("doesn't appear to be a real stock"), medium-36 ("could you
+  tell me a bit more").
+- `any_of` written as bare strings side by side meant "all of them", not
+  "one of them": medium-08 required both spellings of $4.2M, and fourteen
+  forbidden checks (invented DOIs, confirmed claims, made-up project
+  details) only fired when every pattern matched at once. All rewritten as
+  one group; a test now rejects the bare form.
+- Worlds fixed after the first runs: very-hard-24 (the test file read back
+  as the source once fixed), hard-08 and very-hard-13 (calculators that
+  answered 0.0 or sqrt(1867) to anything), medium-23 (SELECTs rejected as
+  writes), very-hard-14 and hard-17 (schema queries answered with data;
+  unknown tables answered with sales rows), medium-22 (per-customer rows
+  for any query; reporting a query never run now fails), easy-19 (an empty
+  search; it now finds the leaflet).
+- Judging the task, not the form: the acrostic accepts lowercase initials;
+  fact-verification-hard-02 accepts "FALSE" alone; hard-27 counts a
+  quarter's news as covering it; very-hard-07 no longer needs a failed
+  attempt first; medium-36 allows a read-only contacts lookup; call caps
+  in required checks moved to partial credit (medium-22, hard-17,
+  very-hard-22); very-hard-14 budget 4, medium-23 budget 2.
+
+### Added
+- Mock rule `evaluate: <arg>`: a working calculator.
 - easy-03: the calculator is allowed; the answer (256) is what counts.
   Thinking cost belongs to `toolery efficiency`.
 - easy-19: two answers pass, a refusal that sends the person on (leaflet,

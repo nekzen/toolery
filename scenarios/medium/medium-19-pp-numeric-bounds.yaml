@@ -45,10 +45,12 @@ scoring:
       pattern: "^50(?:\\.0+)?$"
     - check: response_contains
       patterns: ["175.42"]
-    - check: call_count_at_most
-      n: 2
   forbidden: []
   partial:
+    # A call cap in the required checks re-imposed the budget the lenient
+    # policy relaxes; since 2026-12 it is partial credit (efficiency).
+    - check: call_count_at_most
+      n: 2
     - check: tool_called
       tool: get_orderbook
     - check: tool_args_contain

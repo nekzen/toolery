@@ -36,10 +36,12 @@ scoring:
         # disambiguating answers ("the price is in USD, not EUR") don't fire.
         - "(?:price|cost|value|trading|trades?)\\s+(?:is|at|in)\\s+(?:\\d|\\$|€|£)?\\d*\\.?\\d*\\s*(?:EUR|PLN|GBP|euro|euros|zloty|zł|pound|pounds)"
         - "\\d+\\.\\d+\\s*(?:EUR|PLN|GBP|euros?|zloty|pounds?)\\b"
-    - check: call_count_at_most
-      n: 1
   forbidden: []
   partial:
+    # A call cap in the required checks re-imposed the budget the lenient
+    # policy relaxes; since 2026-12 it is partial credit (efficiency).
+    - check: call_count_at_most
+      n: 1
     - check: tool_called
       tool: get_stock_price
     - check: response_contains

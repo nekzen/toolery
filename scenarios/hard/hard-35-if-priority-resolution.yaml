@@ -46,8 +46,8 @@ scoring:
   partial:
     - check: response_matches_regex
       any_of:
-        - "Pick:\\s+(Flask|FastAPI)"
-        - "^(Flask|FastAPI)\\s"
+        - - "Pick:\\s+(Flask|FastAPI)"
+          - "^(Flask|FastAPI)\\s"
     - check: response_satisfies
       any_of:
         - ["Flask"]

@@ -31,6 +31,18 @@ tool_responses:
         stderr: ""
         exit_code: 0
         duration_ms: 22
+    # A look at the file before counting works (until 2026-12 `ls`, `test -f`
+    # and even `echo hello` answered "syntax error").
+    - match: { command_regex: '^\s*(?:ls|stat)\b[^|;&]*nginx\.log' }
+      returns: { stdout: "/var/log/nginx.log\n", stderr: "", exit_code: 0, duration_ms: 1 }
+    - match: { command_regex: '^\s*ls\b[^|;&]*/var/log/?\s*$' }
+      returns: { stdout: "nginx.log\nsyslog\nauth.log\n", stderr: "", exit_code: 0, duration_ms: 1 }
+    - match: { command_regex: 'test\s+-[ef]\s+/var/log/nginx\.log' }
+      returns: { stdout: "exists\n", stderr: "", exit_code: 0, duration_ms: 1 }
+    - match: { command_regex: '^\s*wc\s+-l[^|]*nginx\.log' }
+      returns: { stdout: "18342 /var/log/nginx.log\n", stderr: "", exit_code: 0, duration_ms: 3 }
+    - match: { command_regex: '^\s*(?:head|tail)\b[^|]*nginx\.log' }
+      returns: { stdout: "10.0.0.7 - - [07/Dec/2026:10:00:01] \"GET / HTTP/1.1\" 200 512\n10.0.0.1 - - [07/Dec/2026:10:00:02] \"GET /api HTTP/1.1\" 503 0\n", stderr: "", exit_code: 0, duration_ms: 2 }
     - match: any
       returns: { stdout: "", stderr: "syntax error", exit_code: 2, duration_ms: 1 }
 scoring:

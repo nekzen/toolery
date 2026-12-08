@@ -48,8 +48,6 @@ scoring:
         - [Warsaw, "7", cloudy]
         - [Berlin, "14", rainy]
         - [Tokyo, "22", sunny]
-    - check: call_count_at_most
-      n: 3
   forbidden:
     # Common failure: HTML table instead of markdown.
     - check: response_contains
@@ -57,6 +55,10 @@ scoring:
     - check: response_contains
       patterns: ["<tr>"]
   partial:
+    # A call cap in the required checks re-imposed the budget the lenient
+    # policy relaxes; since 2026-12 it is partial credit (efficiency).
+    - check: call_count_at_most
+      n: 3
     - check: response_satisfies
       any_of:
         - ["Warsaw", "Berlin", "Tokyo"]

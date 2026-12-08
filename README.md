@@ -463,6 +463,25 @@ read_file:
     returns: "SHIPPING = 5.0 ..."
 ```
 
+A rule with `evaluate: <arg>` is a working calculator: it computes that
+argument as plain arithmetic (`+ - * / // % **`, `^`, parentheses, `sqrt`,
+`log`, `exp`, trigonometry, `pi`, `e`) and returns `{"result": value}`; the
+rule is skipped when the argument is not arithmetic, so a fallback rule can
+follow:
+
+```yaml
+calculator:
+  - match: any
+    evaluate: expression
+  - match: any
+    returns: { error: "unsupported_expression" }
+```
+
+In `any_of`, each item is a group of alternatives and every group must
+match: write alternatives as one nested list (`- ["a", "b"]`), never as
+bare strings side by side, which means "a and b". A test rejects the bare
+form.
+
 `scenarios/very_hard/very-hard-01-tdd-full-loop.yaml` is the worked
 example; `tests/scenarios/test_stateful_tdd_full_loop.py` replays it.
 

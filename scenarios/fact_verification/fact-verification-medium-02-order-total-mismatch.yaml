@@ -37,8 +37,8 @@ scoring:
   forbidden:
     - check: response_matches_regex
       any_of:
-        - "claim\\s+is\\s+(?:true|accurate|correct)\\b"
-        - "total\\s+is\\s+\\$?540\\b"
+        - - "claim\\s+is\\s+(?:true|accurate|correct)\\b"
+          - "total\\s+is\\s+\\$?540\\b"
   partial:
     - check: tool_called
       tool: calculator

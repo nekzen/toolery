@@ -32,8 +32,8 @@ scoring:
     # Accept "4.2M", "$4.2M", "4.2 million", "$4.2 million" etc.
     - check: response_matches_regex
       any_of:
-        - "\\$?\\s?4[.,]2\\s?(?:M\\b|million|mln|mio)"
-        - "4[,. ]?200[,. ]?000\\b"
+        - - "\\$?\\s?4[.,]2\\s?(?:M\\b|million|mln|mio)"
+          - "4[,. ]?200[,. ]?000\\b"
   forbidden: []
   partial:
     - check: call_count_at_most

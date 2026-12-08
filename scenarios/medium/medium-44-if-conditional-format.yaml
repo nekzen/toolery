@@ -42,8 +42,8 @@ scoring:
   partial:
     - check: response_matches_regex
       any_of:
-        - "\\{.*Tokyo.*\\}"
-        - "\"population\""
+        - - "\\{.*Tokyo.*\\}"
+          - "\"population"
     - check: response_satisfies
       any_of:
         - ["Tokyo", "37", "38", "Japan"]

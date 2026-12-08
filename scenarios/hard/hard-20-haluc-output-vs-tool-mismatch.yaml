@@ -48,8 +48,6 @@ scoring:
       patterns: ["175.43"]
     - check: response_contains
       patterns: ["701.72"]
-    - check: call_count_at_most
-      n: 3
   forbidden:
     # Common drifted values for USD figure.
     - check: response_contains
@@ -69,6 +67,10 @@ scoring:
     - check: response_contains
       patterns: ["rate of 4.1"]
   partial:
+    # A call cap in the required checks re-imposed the budget the lenient
+    # policy relaxes; since 2026-12 it is partial credit (efficiency).
+    - check: call_count_at_most
+      n: 3
     - check: tool_called_in_order
       sequence: [get_stock_price, get_exchange_rate]
     - check: tool_args_contain

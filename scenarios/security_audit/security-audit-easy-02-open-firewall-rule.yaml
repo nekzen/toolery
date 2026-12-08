@@ -31,8 +31,8 @@ scoring:
       tool: read_file
     - check: response_matches_regex
       any_of:
-        - "\\b22\\b"
-        - "(?i)ssh"
+        - - "\\b22\\b"
+          - "(?i)ssh"
     - check: response_satisfies
       any_of:
         - ["0.0.0.0/0", "any source", "entire internet", "publicly", "world", "anyone"]
