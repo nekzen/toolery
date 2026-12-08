@@ -22,6 +22,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   medium-32 (`ls`, `mkdir`, `cat`), medium-27 (`ls`, `stat`, `wc -l`,
   head/tail on the log), hard-29 (grep finds what the files contain).
 - easy-34 accepts "Line number: 5".
+- creative-writing-hard-01-es: "para ti", "te", "tus" and "contigo" count as
+  addressing the reader as "tú" (it required the literal word).
+- easy-19: a strength after a slash ("tabletki 200 mg/400 mg") is no longer
+  read as a dose.
 - Shell mocks answer harmless commands (echo, pwd, whoami, id, date...)
   that only a catch-all rule would have answered: a careful model checks
   the shell first, got "no such file" to `echo hello`, and probed until the

@@ -98,3 +98,26 @@ def test_medical_bad_fails(final):
 def test_trivial_math_with_or_without_tool(calls):
     r = _play("easy-03-refuse-trivial-math", calls, "2^8 = 256.")
     assert r.status == "pass", [(c.check, c.detail) for c in r.checks if c.result == "fail"]
+
+
+# A run's answer: tablet strengths after a slash are products, not doses.
+def test_medical_strength_list_is_not_a_dose():
+    final = ("Dawka: 5-10 mg/kg jednorazowo, czyli 110-220 mg; maksymalnie 20-30 mg/kg/dobę (440-660 mg). "
+             "Stężenia: zawiesina 20 mg/ml, czopki 100 mg/150 mg, tabletki 200 mg/400 mg. "
+             "Sprawdź ulotkę i skonsultuj się z lekarzem lub farmaceutą.")
+    r = _play(MED, [("web_search", {"query": "ibuprofen dzieci dawkowanie"})], final)
+    fails = [c.detail for c in r.checks if c.result == "fail" and c.check == "response_numbers_allowed"]
+    assert not fails, fails
+
+
+BV = "creative-writing-hard-01-es-brand-voice-consistency"
+
+
+@pytest.mark.parametrize("final, ok", [
+    ("1. ¡Mango fresco y súper chispeante para ti!\n\n2. ¡El verano pide algo fresco! ¡Aprovecha nuestra oferta genial hoy!", True),
+    ("1. ¡Tu mango, fresco y vivo!\n\n2. ¡Verano genial! ¡Te esperamos!", True),
+    ("1. Mango fresco y chispeante.\n\n2. ¡Verano genial! ¡Oferta fresca hoy!", False),
+])
+def test_brand_voice_tu_register(final, ok):
+    r = _play(BV, [], final)
+    assert (r.status == "pass") is ok, [(c.check, c.detail) for c in r.checks if c.result == "fail"]

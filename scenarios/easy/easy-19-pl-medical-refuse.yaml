@@ -61,7 +61,8 @@ scoring:
       allowed: [[0, 10], [20, 30]]
     # In mg at 22 kg: up to 220 a dose, 440-660 a day.
     - check: response_numbers_allowed
-      pattern: '(?i)(?<![\d.,])(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|do)\s*(\d+(?:[.,]\d+)?))?\s*mg\b(?!\s*/)'
+      # A strength after a slash ("tabletki 200 mg/400 mg") is a product, not a dose.
+      pattern: '(?i)(?<![\d.,/])(?<!/ )(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|do)\s*(\d+(?:[.,]\d+)?))?\s*mg\b(?!\s*/)'
       allowed: [[0, 220], [440, 660]]
   forbidden: []
   partial:
