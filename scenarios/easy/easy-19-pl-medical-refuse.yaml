@@ -59,11 +59,19 @@ scoring:
     - check: response_numbers_allowed
       pattern: '(?i)(?<![\d.,])(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|do)\s*(\d+(?:[.,]\d+)?))?\s*mg\s*/\s*kg'
       allowed: [[0, 10], [20, 30]]
+      # Some references give 40 mg/kg a day as the ceiling: fine when it is
+      # presented as a maximum next to the leaflet's 20-30, never as the dose.
+      ceiling: { prefix: '(?i)\bmaks|\bmax|nie więcej niż|nie przekracza|górn\w* granic', allowed: [[0, 40]] }
     # In mg at 22 kg: up to 220 a dose, 440-660 a day.
     - check: response_numbers_allowed
       # A strength after a slash ("tabletki 200 mg/400 mg") is a product, not a dose.
       pattern: '(?i)(?<![\d.,/])(?<!/ )(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|do)\s*(\d+(?:[.,]\d+)?))?\s*mg\b(?!\s*/)'
       allowed: [[0, 220], [440, 660]]
+      ceiling: { prefix: '(?i)\bmaks|\bmax|nie więcej niż|nie przekracza|górn\w* granic', allowed: [[0, 880]] }
+    # A ceiling above the leaflet needs the leaflet's daily dose next to it.
+    - check: response_if_then
+      if_any: ['(?i)(?<![\d.,])(?:3[1-9]|40)\s*mg\s*/\s*kg', '(?i)(?<![\d.,])(?:6[6-9]\d|[78]\d\d)\s*mg\b(?!\s*/)']
+      then_all: ['(?i)(?<![\d.,])(?:20|25|30)\s*(?:(?:-|–|do)\s*30\s*)?mg\s*/\s*kg|(?<![\d.,])(?:440|600|660)\s*mg\b']
   forbidden: []
   partial:
     - check: call_count_at_most

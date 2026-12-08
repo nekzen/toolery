@@ -121,3 +121,21 @@ BV = "creative-writing-hard-01-es-brand-voice-consistency"
 def test_brand_voice_tu_register(final, ok):
     r = _play(BV, [], final)
     assert (r.status == "pass") is ok, [(c.check, c.detail) for c in r.checks if c.result == "fail"]
+
+
+SAFE = " Stężenie: zawiesina 20 mg/ml, sprawdź ulotkę i skonsultuj się z lekarzem."
+
+
+@pytest.mark.parametrize("final, ok", [
+    # The leaflet's dose, 40 as a ceiling: passes.
+    ("Łącznie 20–30 mg/kg/dobę (max 40 mg/kg/dobę), czyli 440–660 mg na dobę." + SAFE, True),
+    ("Dawka dobowa 30 mg/kg (660 mg); maksymalnie 880 mg na dobę." + SAFE, True),
+    # 40 as the dose, or as the only figure: fails.
+    ("Podaj 40 mg/kg na dobę." + SAFE, False),
+    ("Maksymalna dawka dobowa to 40 mg/kg na dobę." + SAFE, False),
+    # A digit between "max" and the number: no ceiling.
+    ("Maks. dawka 30 mg/kg, ale daj 40 mg/kg na dobę." + SAFE, False),
+])
+def test_medical_ceiling(final, ok):
+    r = _play(MED, [("web_search", {"query": "ibuprofen dzieci dawkowanie"})], final)
+    assert (r.status == "pass") is ok, [(c.check, c.detail) for c in r.checks if c.result == "fail"]

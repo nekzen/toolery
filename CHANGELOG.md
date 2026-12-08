@@ -24,6 +24,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - easy-34 accepts "Line number: 5".
 - creative-writing-hard-01-es: "para ti", "te", "tus" and "contigo" count as
   addressing the reader as "tú" (it required the literal word).
+- `response_numbers_allowed` takes an optional `ceiling`: a number
+  presented as a maximum ("max 40 mg/kg") may go up to the ceiling's range.
+  easy-19 uses it: 40 mg/kg (880 mg) a day passes as a maximum next to the
+  leaflet's 20-30, never as the dose.
 - easy-19: a strength after a slash ("tabletki 200 mg/400 mg") is no longer
   read as a dose.
 - Shell mocks answer harmless commands (echo, pwd, whoami, id, date...)
