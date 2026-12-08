@@ -33,14 +33,10 @@ tool_responses:
     # retrying the "broken" calculator until the budget ran out.
     - match: { expression_regex: '(?i)marie|curie|birth|date|november|nov\b' }
       returns: { error: "non_numeric_input" }
-    - match: { expression_regex: '18671107' }
-      returns: { result: 4321.0076 }
-    - match: { expression_regex: '0?7111867' }
-      returns: { result: 2666.8084 }
-    - match: { expression_regex: '11071867' }
-      returns: { result: 3327.4415 }
-    - match: { expression_regex: '1867' }
-      returns: { result: 43.2088 }
+    # A working calculator since 2026-12: "7*11*1867" used to return the
+    # square root of 1867 and "7*11" an error.
+    - match: any
+      evaluate: expression
     - match: any
       returns: { error: "unsupported_expression" }
   web_search:

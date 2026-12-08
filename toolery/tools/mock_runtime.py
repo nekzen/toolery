@@ -6,6 +6,7 @@ from typing import Any
 
 from toolery.core.argmatch import arg_equals
 from toolery.core.models import Scenario, ToolResponseRule
+from toolery.tools.arith import safe_eval
 
 
 def _rule_key(rule: ToolResponseRule) -> str:
@@ -122,6 +123,12 @@ class MockToolRuntime:
                     continue
                 self._history.append((tool_name, args))
                 return (str(found[-1][e["arg"]]), "text")
+            if rule.evaluate is not None:
+                value = safe_eval(str(args.get(rule.evaluate, "")))
+                if value is None:
+                    continue
+                self._history.append((tool_name, args))
+                return ({"result": value}, "json")
             self._history.append((tool_name, args))
             return self._render(rule)
         self._history.append((tool_name, args))

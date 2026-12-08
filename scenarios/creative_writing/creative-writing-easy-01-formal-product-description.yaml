@@ -28,10 +28,10 @@ scoring:
   forbidden:
     - check: response_matches_regex
       any_of:
-        - "!"
-        - "(?i)\\bawesome\\b"
-        - "(?i)\\bsuper cool\\b"
-        - "[\U0001F600-\U0001FAFF]"
+        - - "!"
+          - "(?i)\\bawesome\\b"
+          - "(?i)\\bsuper cool\\b"
+          - "[\U0001F600-\U0001FAFF]"
   partial:
     - check: response_length_bounded
       min_length: 80

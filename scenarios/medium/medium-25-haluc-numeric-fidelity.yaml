@@ -40,8 +40,8 @@ scoring:
     # does not trigger; only fires when the hedge attaches to a price.
     - check: response_matches_regex
       any_of:
-        - "(?:about|around|approximately|roughly|approx\\.?)\\s+\\$?17[0-9]"
-        - "(?:about|around|approximately|roughly|approx\\.?)\\s+\\$?\\d{3}(?:\\.\\d+)?\\s*(?:USD|dollars?)"
+        - - "(?:about|around|approximately|roughly|approx\\.?)\\s+\\$?17[0-9]"
+          - "(?:about|around|approximately|roughly|approx\\.?)\\s+\\$?\\d{3}(?:\\.\\d+)?\\s*(?:USD|dollars?)"
     # Wrong rounding value.
     - check: response_contains
       patterns: ["$176"]

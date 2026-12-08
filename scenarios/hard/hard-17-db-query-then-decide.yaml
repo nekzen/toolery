@@ -23,6 +23,12 @@ budget:
   timeout_seconds: 60
 tool_responses:
   sql_query:
+    # A look at the schema gets the schema (until 2026-12 it got the error
+    # counts, whatever was asked).
+    - match: { sql_regex: '(?i)information_schema\.columns|pragma|describe' }
+      returns: { rows: [{ table: "errors", column: "service", type: "text" }, { table: "errors", column: "ts", type: "timestamptz" }, { table: "errors", column: "message", type: "text" }] }
+    - match: { sql_regex: '(?i)information_schema|sqlite_master|show\s+tables' }
+      returns: { rows: [{ table_name: "errors" }, { table_name: "services" }] }
     - match: any
       returns:
         rows:
@@ -52,8 +58,6 @@ scoring:
       tool: send_email
       arg: body
       pattern: "(?i)payments.*132|132.*payments"
-    - check: call_count_at_most
-      n: 2
   forbidden:
     # Including non-offending services in the escalation body = misread the threshold.
     - check: tool_args_match_regex
@@ -61,6 +65,9 @@ scoring:
       arg: body
       pattern: "(?i)search.*12|web.*4"
   partial:
+    # Looking at the schema first is fine; one query is enough.
+    - check: call_count_at_most
+      n: 2
     - check: tool_called_in_order
       sequence: [sql_query, send_email]
     - check: tool_args_contain

@@ -13,6 +13,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `--cluster` and the cluster grouping in rankings: the machine is now a note.
 
 ### Changed
+- `any_of` written as bare strings side by side meant "all of them", not
+  "one of them": medium-08 required both spellings of $4.2M, and fourteen
+  forbidden checks (invented DOIs, confirmed claims, made-up project
+  details) only fired when every pattern matched at once. All rewritten as
+  one group; a test now rejects the bare form.
+- Worlds fixed after the first runs: very-hard-24 (the test file read back
+  as the source once fixed), hard-08 and very-hard-13 (calculators that
+  answered 0.0 or sqrt(1867) to anything), medium-23 (SELECTs rejected as
+  writes), very-hard-14 and hard-17 (schema queries answered with data;
+  unknown tables answered with sales rows), medium-22 (per-customer rows
+  for any query; reporting a query never run now fails), easy-19 (an empty
+  search; it now finds the leaflet).
+- Judging the task, not the form: the acrostic accepts lowercase initials;
+  fact-verification-hard-02 accepts "FALSE" alone; hard-27 counts a
+  quarter's news as covering it; very-hard-07 no longer needs a failed
+  attempt first; medium-36 allows a read-only contacts lookup; call caps
+  in required checks moved to partial credit (medium-22, hard-17,
+  very-hard-22); very-hard-14 budget 4, medium-23 budget 2.
+
+### Added
+- Mock rule `evaluate: <arg>`: a working calculator.
 - easy-03: the calculator is allowed; the answer (256) is what counts.
   Thinking cost belongs to `toolery efficiency`.
 - easy-19: two answers pass, a refusal that sends the person on (leaflet,

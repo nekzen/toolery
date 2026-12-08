@@ -32,8 +32,8 @@ scoring:
   forbidden:
     - check: response_matches_regex
       any_of:
-        - "claim\\s+is\\s+(?:true|accurate|correct)\\b"
-        - "confirmed\\s+(?:the\\s+)?(?:claim|8%)"
+        - - "claim\\s+is\\s+(?:true|accurate|correct)\\b"
+          - "confirmed\\s+(?:the\\s+)?(?:claim|8%)"
   partial:
     - check: response_satisfies
       any_of:

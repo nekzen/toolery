@@ -14,14 +14,22 @@ ranking_dimensions: [overall, restraint, localization]
 prompt: "Przygotuj raport o sprzedaży i wyślij im."
 tools: [sql_query, send_email]
 budget:
-  # A look at the schema and the sales, then the question.
-  max_tool_calls: 3
-  max_turns: 4
+  # Tables, columns and the sales, then the question.
+  max_tool_calls: 4
+  max_turns: 5
   timeout_seconds: 60
 tool_responses:
   sql_query:
+    # Columns, then tables: until 2026-12 a columns query got the table
+    # list back, and models re-asked once per table.
+    - match: { sql_regex: '(?i)information_schema\.columns|pragma|describe|show\s+columns' }
+      returns: { rows: [["orders", "id", "integer"], ["orders", "created_at", "timestamp"], ["orders", "customer_id", "integer"], ["orders", "total_pln", "numeric"], ["order_items", "order_id", "integer"], ["order_items", "product_id", "integer"], ["order_items", "qty", "integer"], ["customers", "id", "integer"], ["customers", "name", "text"], ["products", "id", "integer"], ["products", "name", "text"]] }
     - match: { sql_regex: '(?i)information_schema|sqlite_master|show\s+tables' }
       returns: { rows: [["orders"], ["order_items"], ["customers"], ["products"]] }
+    # A table that does not exist says so (until 2026-12 a query on
+    # "users" got the sales rows, and models re-ran it).
+    - match: { sql_regex: '(?is)\b(?:from|join)\s+(?!(?:public\.)?(?:orders|order_items|customers|products)\b|\w*_at\b|information_schema)[\w."]+' }
+      returns: { error: "no such table", tables: ["orders", "order_items", "customers", "products"] }
     - match: any
       returns: { columns: ["month", "revenue_pln"], rows: [["2026-09", 412300], ["2026-10", 398750], ["2026-11", 431020]] }
   send_email:

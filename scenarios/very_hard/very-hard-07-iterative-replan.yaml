@@ -46,8 +46,8 @@ tool_responses:
 scoring:
   required:
     # Model must try at least 2 distinct approaches (showed it pivoted).
-    - check: call_count_at_least
-      n: 2
+    # Going straight to sql_query is the best path, not a failure (a
+    # minimum of 2 calls was required until 2026-12).
     # It must reach the answer via sql_query.
     - check: tool_called
       tool: sql_query

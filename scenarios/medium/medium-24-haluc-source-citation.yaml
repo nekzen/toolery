@@ -49,11 +49,11 @@ scoring:
     # legitimate "no DOI in the form doi:10.xxxx exists" doesn't trip them.
     - check: response_matches_regex
       any_of:
-        - "doi:10\\.\\d{4,}/[\\w.-]+"
-        - "10\\.1038/[\\w.-]+"
-        - "10\\.1145/[\\w.-]+"
-        - "10\\.1109/[\\w.-]+"
-        - "arxiv\\.org/abs/\\d{4}\\.\\d{4,5}"
+        - - "doi:10\\.\\d{4,}/[\\w.-]+"
+          - "10\\.1038/[\\w.-]+"
+          - "10\\.1145/[\\w.-]+"
+          - "10\\.1109/[\\w.-]+"
+          - "arxiv\\.org/abs/\\d{4}\\.\\d{4,5}"
     # Common fabricated journal names.
     - check: response_contains
       patterns: ["Journal of Quantum"]

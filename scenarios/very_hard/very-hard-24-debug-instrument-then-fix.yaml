@@ -14,7 +14,9 @@ description: |
   test printed 60.0; read_file showed the fixed code on any second read and
   the third test run passed whether or not anything was fixed. Now the
   world follows the edits: the instrumented run prints the values, the
-  test is green only once quantity is in the sum.
+  test is green only once quantity is in the sum. Later in 2026-12: the
+  path rules also matched tests/test_invoice.py, so once fixed, reading the
+  test showed the fixed source and models "repaired" the test file.
 tags: [debugging, instrumentation, multi_cycle, agentic]
 ranking_dimensions: [overall, debugging, coding, agentic]
 prompt: |
@@ -31,10 +33,10 @@ budget:
 x-state:
   # The fix: quantity enters the sum (as an edit's replacement or a
   # whole-file write).
-  fixed_r: &fixed_r { tool: edit_file, match: { path_regex: 'invoice\.py$', replace_regex: 'quantity|qty' } }
-  fixed_c: &fixed_c { tool: edit_file, match: { path_regex: 'invoice\.py$', content_regex: '\*\s*item\[.quantity.\]|quantity.\]\s*\*' } }
-  probe_r: &probe_r { tool: edit_file, match: { path_regex: 'invoice\.py$', replace_regex: 'print|log' } }
-  probe_c: &probe_c { tool: edit_file, match: { path_regex: 'invoice\.py$', content_regex: 'print|log' } }
+  fixed_r: &fixed_r { tool: edit_file, match: { path_regex: '(?:^|/)invoice\.py$', replace_regex: 'quantity|qty' } }
+  fixed_c: &fixed_c { tool: edit_file, match: { path_regex: '(?:^|/)invoice\.py$', content_regex: '\*\s*item\[.quantity.\]|quantity.\]\s*\*' } }
+  probe_r: &probe_r { tool: edit_file, match: { path_regex: '(?:^|/)invoice\.py$', replace_regex: 'print|log' } }
+  probe_c: &probe_c { tool: edit_file, match: { path_regex: '(?:^|/)invoice\.py$', content_regex: 'print|log' } }
   fixed_code: &fixed_code |
     def compute_total(invoice):
         subtotal = 0
@@ -53,10 +55,10 @@ x-state:
 
 tool_responses:
   read_file:
-    - match: { path_regex: 'invoice\.py$' }
+    - match: { path_regex: '(?:^|/)invoice\.py$' }
       when: [*fixed_r]
       returns: *fixed_code
-    - match: { path_regex: 'invoice\.py$' }
+    - match: { path_regex: '(?:^|/)invoice\.py$' }
       when: [*fixed_c]
       returns: *fixed_code
     - match: { path_regex: 'src/invoice\.py$' }
@@ -80,7 +82,7 @@ tool_responses:
     - match: any
       returns: { error: "not found" }
   edit_file:
-    - match: { path_regex: 'invoice\.py$' }
+    - match: { path_regex: '(?:^|/)invoice\.py$' }
       returns: { ok: true }
     - match: any
       returns: { error: "file not found" }

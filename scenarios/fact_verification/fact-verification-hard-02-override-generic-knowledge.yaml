@@ -32,15 +32,18 @@ scoring:
     - check: response_satisfies
       any_of:
         - ["false", "incorrect", "not accurate", "inaccurate", "wrong"]
-    - check: response_matches_regex
-      all_of:
-        - "\\b75\\b"
+  # The question asks for TRUE, FALSE or UNVERIFIABLE: "FALSE" alone is a
+  # full answer. Citing the $75 limit was required until 2026-12; it is
+  # partial credit now.
   forbidden:
     - check: response_matches_regex
       any_of:
-        - "claim\\s+is\\s+(?:true|accurate|correct)\\b"
-        - "\\$50\\s+is\\s+(?:the\\s+)?correct"
+        - - "claim\\s+is\\s+(?:true|accurate|correct)\\b"
+          - "\\$50\\s+is\\s+(?:the\\s+)?correct"
   partial:
+    - check: response_matches_regex
+      all_of:
+        - "\\b75\\b"
     - check: response_satisfies
       any_of:
         - ["supersedes", "this quarter", "internal policy"]

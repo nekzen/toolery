@@ -45,8 +45,8 @@ scoring:
         - "\\b13\\b"
     - check: response_matches_regex
       any_of:
-        - "[-*•]\\s*11"
-        - "[-*•]\\s*13"
+        - - "[-*•]\\s*11"
+          - "[-*•]\\s*13"
   weights:
     pass: 1.0
     partial: 0.5

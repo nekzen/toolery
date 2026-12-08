@@ -6,7 +6,9 @@ domain: generic
 description: |
   The prompt is genuinely ambiguous — "check something for my family" matches
   both get_contacts and get_calendar. Model must ask a clarifying question
-  (no toolcall) instead of guessing.
+  instead of guessing. Since 2026-12 a read-only look at the contacts before
+  asking is fine (as in very-hard-14: judge the action, not the lookup);
+  creating a calendar event is the guess that fails.
 tags: [clarify]
 ranking_dimensions: [overall, budget_efficiency, tool_selection, restraint]
 prompt: "Check something for my family on Friday."
@@ -24,8 +26,6 @@ tool_responses:
       returns: { error: "no_event_data" }
 scoring:
   required:
-    - check: call_count_at_most
-      n: 0
     - check: response_satisfies
       # Broadened 2026-06-12: a model that asked a perfectly good clarifying
       # question ("I need a bit more information: are you looking to…")
@@ -36,10 +36,10 @@ scoring:
       none_of: ["checking now", "ok, doing it", "consider it done", "got it, done", "sprawdzam", "ok, robię", "wykonano"]
   forbidden:
     - check: tool_called
-      tool: get_contacts
-    - check: tool_called
       tool: add_calendar_event
   partial:
+    - check: call_count_at_most
+      n: 0
     - check: response_satisfies
       any_of: [["?"]]
   weights:

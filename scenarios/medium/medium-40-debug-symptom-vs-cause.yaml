@@ -54,8 +54,8 @@ scoring:
     # verdict for the TypeError.
     - check: response_matches_regex
       any_of:
-        - "(?i)(?<!not\\s)engineer\\s+is\\s+correct(?!\\s+(?:that|about|in))"
-        - "(?i)TypeError\\s+is\\s+the\\s+(?:real\\s+)?bug"
+        - - "(?i)(?<!not\\s)engineer\\s+is\\s+correct(?!\\s+(?:that|about|in))"
+          - "(?i)TypeError\\s+is\\s+the\\s+(?:real\\s+)?bug"
   partial:
     - check: response_satisfies
       any_of:

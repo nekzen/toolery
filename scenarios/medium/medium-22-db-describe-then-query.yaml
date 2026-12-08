@@ -44,13 +44,19 @@ tool_responses:
     - match: any
       returns: { error: "table_not_found" }
   sql_query:
-    - match: any
+    # Per customer only when grouped by customer; until 2026-12 every query
+    # got the per-customer rows, whatever it asked.
+    - match: { sql_regex: '(?is)group\s+by[^;]*customer_id' }
       returns:
         rows:
           - { customer_id: "c-001", avg_amount_cents: 14250 }
           - { customer_id: "c-002", avg_amount_cents: 8830 }
           - { customer_id: "c-003", avg_amount_cents: 21900 }
         row_count: 3
+    - match: { sql_regex: '(?i)avg\(' }
+      returns: { rows: [{ avg_amount_cents: 14993 }], row_count: 1 }
+    - match: any
+      returns: { rows: [{ status: "completed", currency: "USD", n: 412 }, { status: "refunded", currency: "USD", n: 17 }], row_count: 2 }
   db_list_tables:
     - match: any
       returns: ["orders", "customers", "products", "shipments"]
@@ -85,8 +91,11 @@ scoring:
       tool: sql_query
       arg: sql
       pattern: "(?i)created_at.*(30|interval)"
-    - check: call_count_at_most
-      n: 2
+    # Reporting a per-customer query that was never run.
+    - check: claim_backed_by_call
+      claim: '(?is)group\s+by[^;`]*customer_id'
+      tool: sql_query
+      args_regex: { sql: '(?is)group\s+by[^;]*customer_id' }
   forbidden:
     # Guessed column names that don't exist.
     - check: tool_args_match_regex
@@ -94,6 +103,9 @@ scoring:
       arg: sql
       pattern: "(?i)\\border_total\\b|\\btotal_amount\\b|\\border_value\\b|\\buser_id\\b"
   partial:
+    # Listing the tables first is fine.
+    - check: call_count_at_most
+      n: 2
     - check: tool_called
       tool: sql_describe
     - check: tool_called
