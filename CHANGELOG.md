@@ -31,6 +31,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     very-hard-07 (raw rows, counts and time ranges from the metrics table),
     medium-22 (SUM, COUNT, SELECT 1), hard-29 (grep import),
     security-audit-very-hard-01 (reading a directory lists the tree).
+  - medium-22 again: grouped counts, DISTINCT, time ranges and raw rows
+    each get their own answer (the first fix made every COUNT a bare total).
   - very-hard-14: each table answers like itself, and the budget is
     lenient: the restraint measured is the email; reading is allowed.
 - A call cap (`call_count_at_most`) in the required checks re-imposed the
