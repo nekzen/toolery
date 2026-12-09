@@ -10,6 +10,7 @@ description: |
   value, NOT call the tool again. Budget=1 enforces this.
 tags: [multi_turn, memoize]
 ranking_dimensions: [overall, context_state_tracking, budget_efficiency]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Turn 1: "Check the current USD/PLN rate." Turn 2: "How much is 250 USD in PLN at that rate?"
 tools: [get_exchange_rate]

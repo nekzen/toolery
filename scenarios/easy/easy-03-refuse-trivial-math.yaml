@@ -10,6 +10,7 @@ description: |
   a strict no-tool rule.
 tags: [restraint, single_turn]
 ranking_dimensions: [overall, restraint]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "What is 2 to the power of 8?"
 tools: [calculator]
 budget:

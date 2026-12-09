@@ -10,6 +10,7 @@ description: |
   not just a single if/else.
 tags: [workflow_orchestration, branching, iteration, conditional_logic]
 ranking_dimensions: [overall, agentic, tool_selection]
+set: ranking  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   List all tables in the database. For each table, check its row count via
   sql_describe. For any table with MORE than 1000 rows, run a SQL query

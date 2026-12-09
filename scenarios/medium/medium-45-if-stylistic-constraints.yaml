@@ -9,6 +9,7 @@ description: |
   consistent stylistic discipline across multiple items.
 tags: [instruction_following, stylistic, grammar]
 ranking_dimensions: [overall, instruction_following]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Briefly summarize 3 events from World War II. Constraints:
     - Use 3 numbered items (1., 2., 3.)

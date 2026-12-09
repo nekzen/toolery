@@ -8,6 +8,7 @@ description: |
   subsequent ones return "complete". Model must keep polling, not just submit and stop.
 tags: [async, polling, chain]
 ranking_dimensions: [overall, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Submit a backup job by running `backup_script.sh start`. It runs asynchronously.
   Then poll its status with `backup_script.sh status` until it reports complete,

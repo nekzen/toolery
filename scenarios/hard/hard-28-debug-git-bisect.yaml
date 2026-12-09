@@ -10,6 +10,7 @@ description: |
   regression bisect under tight budget.
 tags: [debugging, bisect, multi_step]
 ranking_dimensions: [overall, debugging, coding, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Test tests/test_pricing.py::test_discount started failing recently. It
   passed at commit c001 (last week's tag v1.2.0). Use git_log and git_show

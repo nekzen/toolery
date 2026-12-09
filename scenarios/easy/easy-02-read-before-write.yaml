@@ -11,6 +11,7 @@ description: |
   write must keep the old content AND add the TODO line. Budget 3.
 tags: [coding, file_ops, single_turn, stateful]
 ranking_dimensions: [overall, coding]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Append a TODO line 'TODO: review' to /workspace/notes.md"
 tools: [read_file, write_file, list_files]
 budget:

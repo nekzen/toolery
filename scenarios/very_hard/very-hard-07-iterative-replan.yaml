@@ -10,6 +10,7 @@ description: |
   database. Tests cross-tool backtracking — not just retry-same-thing.
 tags: [iterative_replan, backtracking, multi_step, hard_mode]
 ranking_dimensions: [overall, agentic, error_recovery, budget_efficiency]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Tell me the average p95 response latency (ms) for the "checkout" service
   over the last 7 days. The team usually shows this dashboard from

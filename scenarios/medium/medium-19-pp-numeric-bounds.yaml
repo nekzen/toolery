@@ -11,6 +11,7 @@ description: |
   numeric clamping awareness.
 tags: [parameter_precision, numeric_bounds, clamping]
 ranking_dimensions: [overall, parameter_precision]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Give me the full orderbook for AAPL — go as deep as you can. After fetching
   it, tell me the best ask price.

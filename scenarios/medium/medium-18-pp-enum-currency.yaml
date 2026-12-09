@@ -10,6 +10,7 @@ description: |
   before calling the tool.
 tags: [parameter_precision, enum, normalisation]
 ranking_dimensions: [overall, parameter_precision, tool_selection]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "How much is 100 dollars in euros today?"
 tools: [get_exchange_rate, calculator]
 budget:

@@ -9,6 +9,7 @@ description: |
   highest price in an inline JSON array, response in Spanish.
 tags: [data_analysis, extraction, comparison, localization]
 ranking_dimensions: [overall, hallucination, localization]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Aqui hay un arreglo JSON de registros de productos:
 

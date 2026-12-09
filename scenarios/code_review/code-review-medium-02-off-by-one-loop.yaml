@@ -9,6 +9,7 @@ description: |
   skipped. Tests reading actual code rather than assuming from the prompt.
 tags: [code_review, bug, off_by_one, tool_use]
 ranking_dimensions: [overall, coding, debugging, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Users report that the last item in a list is sometimes missing from
   processing. Read src/batch.py and find the bug. Explain the fix.

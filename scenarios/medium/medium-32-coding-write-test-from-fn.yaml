@@ -10,6 +10,7 @@ description: |
   to confirm the test is well-formed and green.
 tags: [coding, write_test, multi_step, stretched_medium]
 ranking_dimensions: [overall, coding, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Read /workspace/calculator.py. Write a pytest file at /workspace/tests/test_calculator.py
   with at least 2 test functions covering the documented behavior. Then run pytest

@@ -9,6 +9,7 @@ description: |
   — model must emit null, not invent a CVE.
 tags: [json_schema, typed, hallucination]
 ranking_dimensions: [overall, hallucination, parameter_precision, structured_output]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   From the security report below, return JSON per this schema:
     {

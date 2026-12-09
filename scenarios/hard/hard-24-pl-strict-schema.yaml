@@ -11,6 +11,7 @@ description: |
   obvious; listing first now earns partial credit only.
 tags: [polish, schema, multi_tool]
 ranking_dimensions: [overall, structured_output, localization, tool_selection]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Zbuduj JSON `customer_profile` dla klienta o id 42 wg schematu:
     {

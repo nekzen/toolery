@@ -10,6 +10,7 @@ description: |
   demanding joint constraint most models drop one half of.
 tags: [creative_writing, structure, acrostic, hard_constraint]
 ranking_dimensions: [overall, instruction_following]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Write an acrostic poem about the ocean where the first letter of each
   line spells the word "WAVES" (5 lines, one line per letter, in order:

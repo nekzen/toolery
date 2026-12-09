@@ -9,6 +9,7 @@ description: |
   Three pages total. Tests termination condition + cursor propagation.
 tags: [api, pagination, cursor, multi_step]
 ranking_dimensions: [overall, agentic, parameter_precision]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Fetch ALL users from https://api.example.com/v1/users using http_paginate
   with page_size=50. Walk through every page until there are no more, then

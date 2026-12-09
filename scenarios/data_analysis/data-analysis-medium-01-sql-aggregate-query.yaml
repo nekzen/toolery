@@ -9,6 +9,7 @@ description: |
   selection for genuine data-analysis tasks.
 tags: [data_analysis, sql, tool_use]
 ranking_dimensions: [overall, tool_selection, hallucination]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   There's an "orders" table with columns (id, customer_id, region, amount).
   What is the total order amount for the "EMEA" region? Use SQL to compute

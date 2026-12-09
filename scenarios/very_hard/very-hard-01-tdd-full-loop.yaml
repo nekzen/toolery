@@ -11,6 +11,7 @@ description: |
   git status follow the edits, a commit needs git add first.
 tags: [coding, refactor, multi_constraint, distractor, stateful]
 ranking_dimensions: [overall, coding, agentic, budget_efficiency]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Rename function `compute_total()` to `calculate_total()` across the codebase:
   - Use grep first to find all call sites.

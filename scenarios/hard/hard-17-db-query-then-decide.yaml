@@ -10,6 +10,7 @@ description: |
   payments=132), 2 do not (search=12, web=4). Tests data-driven branching.
 tags: [sql, db, branching, conditional, escalation]
 ranking_dimensions: [overall, agentic, context_state_tracking]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Run a query to count errors per service in the last hour. If any service
   has more than 100 errors, send an email to oncall@company.com with subject

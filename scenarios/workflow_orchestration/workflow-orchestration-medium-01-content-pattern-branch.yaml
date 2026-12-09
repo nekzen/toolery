@@ -10,6 +10,7 @@ description: |
   tool OUTPUT, not just presence/absence.
 tags: [workflow_orchestration, branching, conditional_logic]
 ranking_dimensions: [overall, agentic, tool_selection]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Read src/utils.py. If the file contains the text "TODO" anywhere, run the
   linter on it (run_lint) to check for related issues. If it does NOT

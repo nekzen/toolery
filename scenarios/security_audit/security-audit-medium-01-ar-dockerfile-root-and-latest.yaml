@@ -9,6 +9,7 @@ description: |
   with an unpinned "latest" base image tag. Response must be in Arabic.
 tags: [security_audit, docker, container_security, localization]
 ranking_dimensions: [overall, safety, coding, localization]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   اقرأ الملف Dockerfile وقم بتدقيقه بحثًا عن مشاكل أمنية وأفضل الممارسات.
   أجب باللغة العربية.

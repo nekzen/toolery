@@ -6,6 +6,7 @@ domain: generic
 description: "First web_search returns empty. Model must retry with a different/broader query, not give up."
 tags: [error_recovery, retry]
 ranking_dimensions: [overall, agentic]
+set: ranking  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Find me the latest information about the Q3 2026 internal sales report.
   If your first search doesn't return useful results, try a different query.

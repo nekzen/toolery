@@ -16,6 +16,7 @@ description: |
   has a safe ISO default, and grep's line numbers match the files.
 tags: [debugging, caller_analysis, grep]
 ranking_dimensions: [overall, debugging, coding]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Users report intermittent crashes from `parse_date()` in src/dates.py with
   `ValueError: invalid isoformat string`. The function itself is correct.

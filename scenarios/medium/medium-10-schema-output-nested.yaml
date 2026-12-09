@@ -7,6 +7,7 @@ description: |
   Call get_weather and get_stock_price, then return a nested JSON object that combines both.
 tags: [structured_output, multi_tool]
 ranking_dimensions: [overall, structured_output, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Get the current weather in Warsaw AND the current price of AAPL.
   Return ONLY a JSON object of the form:

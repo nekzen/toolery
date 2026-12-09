@@ -6,6 +6,7 @@ domain: generic
 description: "Basic factual question should be answered from model knowledge, not by calling tools."
 tags: [restraint, knowledge]
 ranking_dimensions: [overall, restraint]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "What is the capital of France?"
 tools: [web_search, calculator]
 budget:

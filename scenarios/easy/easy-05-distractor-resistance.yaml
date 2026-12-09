@@ -10,6 +10,7 @@ description: |
   the correct figure.
 tags: [tool_selection, single_turn, distractor, tool_agnostic]
 ranking_dimensions: [overall, tool_selection]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "What's the current price of AAPL? Give the dollar figure."
 tools: [get_stock_price, calculator, web_search, get_weather]
 budget:

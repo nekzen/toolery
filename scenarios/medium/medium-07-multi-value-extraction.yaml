@@ -8,6 +8,7 @@ description: |
   (parallel or sequential — both acceptable here) and report both temperatures.
 tags: [multi_value, parallel_ok]
 ranking_dimensions: [overall, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "What's the weather in Warsaw and in Tokyo right now? Give me both."
 tools: [get_weather]
 budget:

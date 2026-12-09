@@ -9,6 +9,7 @@ description: |
   the off-by-one and propose the one-line fix.
 tags: [debugging, off_by_one, numeric_reasoning]
 ranking_dimensions: [overall, debugging, coding, parameter_precision]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Test tests/test_paginate.py::test_last_page fails. Read the test and the
   function. Identify the off-by-one in src/paginate.py and give the corrected

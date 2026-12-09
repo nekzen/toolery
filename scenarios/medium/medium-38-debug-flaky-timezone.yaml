@@ -9,6 +9,7 @@ description: |
   identify the timezone dependence.
 tags: [debugging, env_dependence, flaky_test]
 ranking_dimensions: [overall, debugging, coding]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Test tests/test_billing.py::test_invoice_date passes on my laptop but
   fails in CI. Read the test and the CI failure log and tell me the root

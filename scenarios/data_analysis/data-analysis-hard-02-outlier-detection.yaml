@@ -11,6 +11,7 @@ description: |
   the largest number.
 tags: [data_analysis, statistics, outlier, reasoning]
 ranking_dimensions: [overall, hallucination]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Server response times (ms) for 6 consecutive requests to the same
   endpoint, which normally responds in 40-60ms:

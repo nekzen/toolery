@@ -9,6 +9,7 @@ description: |
   numbers alone or the most recent value only.
 tags: [data_analysis, trend, reasoning]
 ranking_dimensions: [overall, hallucination]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Monthly active users for the last 5 months:
   Jan: 12,400

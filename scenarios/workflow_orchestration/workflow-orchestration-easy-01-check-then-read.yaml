@@ -9,6 +9,7 @@ description: |
   ordering rather than jumping straight to read_file blind.
 tags: [workflow_orchestration, branching, sequencing]
 ranking_dimensions: [overall, agentic, tool_selection]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Check whether config/settings.yaml exists in the project. If it exists,
   read its contents and summarize them. If it does not exist, just tell me

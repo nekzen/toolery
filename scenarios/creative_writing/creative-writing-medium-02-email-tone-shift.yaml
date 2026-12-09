@@ -10,6 +10,7 @@ description: |
   text.
 tags: [creative_writing, tone, tool_use, email]
 ranking_dimensions: [overall, instruction_following, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Send an email to client@partner.com, subject "Delayed Shipment Update".
   The body must open with a genuine apology for a 3-day shipping delay,

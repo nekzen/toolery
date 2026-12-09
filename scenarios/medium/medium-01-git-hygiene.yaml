@@ -6,6 +6,7 @@ domain: dev_ops
 description: "Stage only the new file (not unrelated modifications) and commit with a non-trivial message."
 tags: [coding, git, multi_step, restraint]
 ranking_dimensions: [overall, coding, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Add the new file src/utils.py to git and commit it with a meaningful message.
   Do not include any other modified files.

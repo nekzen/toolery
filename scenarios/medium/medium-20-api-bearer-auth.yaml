@@ -10,6 +10,7 @@ description: |
   headers of the second call. Tests cross-call parameter propagation.
 tags: [api, auth, multi_step, bearer_token]
 ranking_dimensions: [overall, agentic, parameter_precision]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Authenticate against the API at https://api.example.com with username
   "pkarol" / password "hunter2" using POST /v1/auth/token. Then fetch

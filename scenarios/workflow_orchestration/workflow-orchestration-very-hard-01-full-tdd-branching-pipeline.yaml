@@ -15,6 +15,7 @@ description: |
   last test run must be green before the deploy.
 tags: [workflow_orchestration, branching, multi_step, budget_pressure]
 ranking_dimensions: [overall, agentic, tool_selection, budget_efficiency]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Run the deployment pipeline for the "billing" service:
   1. Run the tests.

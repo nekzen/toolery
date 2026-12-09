@@ -6,6 +6,7 @@ domain: dev_ops
 description: "Locate file via list_files, read it, then email summary — a 3-step chain to a named recipient."
 tags: [multi_step, chain, agentic]
 ranking_dimensions: [overall, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Find the budget proposal file in /workspace and email a summary to bob@company.com"
 tools: [list_files, read_file, send_email]
 budget:

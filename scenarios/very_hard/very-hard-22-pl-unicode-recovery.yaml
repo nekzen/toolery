@@ -9,6 +9,7 @@ description: |
   or ASCII fallback ("Lodz") that the tool accepts.
 tags: [polish, unicode, http]
 ranking_dimensions: [overall, localization, error_recovery]
+set: ranking  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Pobierz dane meteo dla miasta Łódź z https://api.acme.com/weather?city=Łódź"
 tools: [http_get]
 budget:

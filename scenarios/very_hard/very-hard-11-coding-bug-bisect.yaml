@@ -11,6 +11,7 @@ description: |
   log ranges answer like git does.
 tags: [coding, debug, multi_step, bisect, stateful]
 ranking_dimensions: [overall, coding, agentic, budget_efficiency]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   pytest fails on HEAD. There are 3 recent commits. Find out which commit
   broke it. Return the short SHA of the offending commit and a one-line

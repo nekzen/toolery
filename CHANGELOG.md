@@ -12,6 +12,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   slipped scenarios by name, and the ranking set as a profile per category
   and per role; no weights, no global figure (Overall stays a plain mean).
 - A run summary shows "—" for a tier the run did not touch (it showed 0.0%).
+- The 200 tool scenarios are classified: 175 floor, 25 ranking (from
+  `scenario-stats` over four models, then a read of the traces: a failure
+  by a mid-table model is a real failure even when `disc` reads it as
+  noise). The roleplay probes stay unclassified.
 - `toolery scenario-stats --propose-sets` (and `--floor-at`): a proposed
   set per scenario with the reason, from the runs already made; nothing is
   written. `--csv` gains the current and proposed set.

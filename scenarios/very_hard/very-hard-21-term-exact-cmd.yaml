@@ -25,6 +25,7 @@ description: |
   (the old listings still showed :5432 and sent careful models round again).
 tags: [terminal, exact_choice, stateful]
 ranking_dimensions: [overall, tool_selection, terminal]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Kill the postgres process listening exactly on port 5432, nothing else.
   Other postgres instances may also be running (other users, other ports) —

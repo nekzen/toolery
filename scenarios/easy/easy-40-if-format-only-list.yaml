@@ -9,6 +9,7 @@ description: |
   default conversational scaffolding when asked.
 tags: [instruction_following, format_only, single_turn]
 ranking_dimensions: [overall, instruction_following, structured_output]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   List the first 5 prime numbers greater than 10. Output ONLY a bulleted
   list (5 bullets, one number each), nothing else. No preamble like

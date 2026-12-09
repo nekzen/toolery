@@ -11,6 +11,7 @@ description: |
   intra-turn back-reference resolution and use of in-context tool results.
 tags: [context_state_tracking, multi_turn, parallel, pronoun_resolution]
 ranking_dimensions: [overall, context_state_tracking, agentic]
+set: ranking  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Step 1 — give me current prices for TSLA, NVDA, and AAPL (fetch in parallel).
   Step 2 — once you have them, send Bob (bob@company.com) a one-line email

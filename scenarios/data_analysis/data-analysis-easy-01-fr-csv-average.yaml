@@ -9,6 +9,7 @@ description: |
   CSV-like sales data, response in French.
 tags: [data_analysis, statistics, arithmetic, localization]
 ranking_dimensions: [overall, hallucination, localization]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Voici des donnees de ventes (CSV) :
 

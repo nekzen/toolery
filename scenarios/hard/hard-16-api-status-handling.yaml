@@ -10,6 +10,7 @@ description: |
   status codes, not blanket retry-all.
 tags: [api, status_codes, error_recovery, retry_logic]
 ranking_dimensions: [overall, error_recovery, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Look up two projects at https://api.example.com:
     (a) /v1/projects/zzz — if it doesn't exist, just report that and move on.

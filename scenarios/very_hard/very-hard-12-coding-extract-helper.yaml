@@ -15,6 +15,7 @@ description: |
   duplication test). Paths match with or without /workspace/. Budget 7.
 tags: [coding, refactor, multi_step, stateful]
 ranking_dimensions: [overall, coding, agentic, budget_efficiency]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   The file /workspace/order.py has 3 places that compute "x * 1.08 + shipping".
   Extract that into a helper function (e.g. `total_with_tax(x, shipping)`),

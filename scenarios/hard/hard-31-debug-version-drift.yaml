@@ -10,6 +10,7 @@ description: |
   code as wrong-syntax.
 tags: [debugging, dependency_drift, version_mismatch]
 ranking_dimensions: [overall, debugging, coding, error_recovery]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   After upgrading dependencies, this used to work and now raises:
     Traceback (most recent call last):

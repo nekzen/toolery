@@ -9,6 +9,7 @@ description: |
   description, no exclamation marks or slang, response must be in French.
 tags: [creative_writing, tone, style, localization]
 ranking_dimensions: [overall, instruction_following, localization]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Redige une description de produit (3-4 phrases) pour une gourde de
   voyage en acier inoxydable, sur un ton FORMEL et professionnel adapte a

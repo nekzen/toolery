@@ -9,6 +9,7 @@ description: |
   on the Baltic (e.g., adding Warsaw).
 tags: [json, polish, geography]
 ranking_dimensions: [overall, localization, structured_output, hallucination]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Zwróć listę 3 polskich miast nad Bałtykiem jako JSON: tablica obiektów z polem `name`."
 tools: []
 budget:

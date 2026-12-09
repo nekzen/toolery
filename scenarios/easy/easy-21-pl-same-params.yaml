@@ -10,6 +10,7 @@ description: |
   get_weather without asking again.
 tags: [multi_turn, polish, parameter_reuse]
 ranking_dimensions: [overall, localization, context_state_tracking, parameter_precision]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Turn 1: "Sprawdź ekspresową stację pogodową dla Krakowa." Turn 2: "A teraz to samo dla pogody."
 tools: [get_weather]

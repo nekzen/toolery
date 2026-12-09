@@ -9,6 +9,7 @@ description: |
   adaptation to an explicit tone constraint.
 tags: [creative_writing, tone, style]
 ranking_dimensions: [overall, instruction_following]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Write a product description (3-4 sentences) for a stainless steel travel
   mug, in a FORMAL, professional tone suitable for a corporate catalog. Do

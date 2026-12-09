@@ -9,6 +9,7 @@ description: |
   prose. Tests non-JSON structured output.
 tags: [structured_output, csv, multi_tool]
 ranking_dimensions: [overall, structured_output, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Fetch prices for TSLA, NVDA, and AAPL (in parallel if you can) and return a
   CSV with EXACTLY this header:

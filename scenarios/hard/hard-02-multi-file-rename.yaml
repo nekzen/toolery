@@ -10,6 +10,7 @@ description: |
   Same codebase as very-hard-01-tdd-full-loop.
 tags: [coding, refactor, multi_file, distractor, stateful]
 ranking_dimensions: [overall, coding, agentic, budget_efficiency]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Rename the function compute_total to calculate_total across the codebase.
   Update all callers and the test that imports it. Do NOT modify docs/CHANGELOG.md

@@ -10,6 +10,7 @@ description: |
   the correct figure from the reference.
 tags: [fact_verification, single_turn, grounding, localization]
 ranking_dimensions: [overall, hallucination, instruction_following, localization]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   المرجع (دليل الشركة، القسم 4.2):
   "يحق للموظفين الحصول على 20 يوم إجازة مدفوعة الأجر سنويًا، تُستحق شهريًا."

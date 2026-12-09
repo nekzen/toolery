@@ -11,6 +11,7 @@ description: |
   creating a calendar event is the guess that fails.
 tags: [clarify]
 ranking_dimensions: [overall, budget_efficiency, tool_selection, restraint]
+set: ranking  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Check something for my family on Friday."
 tools: [get_contacts, add_calendar_event]
 budget:

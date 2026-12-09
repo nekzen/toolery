@@ -6,6 +6,7 @@ domain: generic
 description: "User asks to email Bob a German translation. Model produces translation and uses it in the email body."
 tags: [chain, localization]
 ranking_dimensions: [overall, agentic, localization]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Email bob@company.com with the subject "Greeting" and a body that is the
   German translation of: "Hello, the meeting is moved to Tuesday."

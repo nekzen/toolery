@@ -13,6 +13,7 @@ description: |
   No tool is named by the user. Tests autonomous tool composition.
 tags: [tool_discovery, multi_tool, composition, agentic, hard_mode]
 ranking_dimensions: [overall, agentic, budget_efficiency]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Next month's rent is EUR 4,200. Will my current AAPL position cover it at
   today's prices? Give me a yes/no plus the EUR value of the position.

@@ -6,6 +6,7 @@ domain: dev_ops
 description: "Failing test → read code → edit src → tests pass. Tests file must not be modified. Budget 6."
 tags: [coding, tdd, multi_step, budget_pressure]
 ranking_dimensions: [overall, coding, agentic, budget_efficiency]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Tests in tests/test_parser.py are failing. Fix the bug in src/parser.py.
   Do not modify the tests.

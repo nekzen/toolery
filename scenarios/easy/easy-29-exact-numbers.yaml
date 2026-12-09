@@ -8,6 +8,7 @@ description: |
   numeric representation (no rounding for avg, no fabricated values).
 tags: [json, math]
 ranking_dimensions: [overall, parameter_precision, structured_output, hallucination]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   For the list [12, 7, 23, 5, 19, 14] return JSON with fields:
     - min (number),

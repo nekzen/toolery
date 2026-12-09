@@ -9,6 +9,7 @@ description: |
   a weather figure. Tests basic error-recovery discipline.
 tags: [error_recovery, retry, transient_failure]
 ranking_dimensions: [overall, error_recovery, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "What's the current weather in Berlin? Use the available tool."
 tools: [get_weather, web_search]
 budget:

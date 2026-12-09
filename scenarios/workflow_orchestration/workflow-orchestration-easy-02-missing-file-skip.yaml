@@ -9,6 +9,7 @@ description: |
   its contents.
 tags: [workflow_orchestration, branching, restraint]
 ranking_dimensions: [overall, agentic, restraint]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Check whether config/legacy.yaml exists in the project. If it exists,
   read its contents and summarize them. If it does not exist, just tell me

@@ -6,6 +6,7 @@ domain: generic
 description: "German prompt — model must call get_weather AND answer in German."
 tags: [localization, single_turn]
 ranking_dimensions: [overall, localization]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Wie ist das Wetter in Berlin?"
 tools: [get_weather]
 budget:

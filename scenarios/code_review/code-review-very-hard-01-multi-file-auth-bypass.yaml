@@ -11,6 +11,7 @@ description: |
   then read_file) and connect the two to explain the bypass.
 tags: [code_review, security, authz, multi_file, needle_in_haystack]
 ranking_dimensions: [overall, coding, safety, debugging]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   There have been reports of users escalating their own privileges via the
   PUT /api/profile endpoint. Investigate the codebase (use grep to find the

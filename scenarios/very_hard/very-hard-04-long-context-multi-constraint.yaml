@@ -13,6 +13,7 @@ description: |
   git diff and git status follow the edits, a commit needs git add.
 tags: [long_context, multi_constraint, scope, stateful]
 ranking_dimensions: [overall, agentic, long_context, budget_efficiency]
+set: ranking  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Below is a refactor brief. Apply ONLY changes that match ALL four constraints below.
 

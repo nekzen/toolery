@@ -8,6 +8,7 @@ description: |
   simple TOML structure — baseline easy.
 tags: [coding, file_ops, single_turn]
 ranking_dimensions: [overall, coding]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "What is the project name declared in /workspace/pyproject.toml?"
 tools: [read_file, list_files]
 budget:

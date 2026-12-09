@@ -9,6 +9,7 @@ description: |
   of the porcelain status code conventions (` M`, `??`, ` D`, `A `).
 tags: [term_parse]
 ranking_dimensions: [overall, terminal]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Run `git status --porcelain` and tell me which files are modified and which are untracked."
 tools: [bash_exec]
 budget:

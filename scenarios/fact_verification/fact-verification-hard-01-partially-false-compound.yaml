@@ -11,6 +11,7 @@ description: |
   lazy blanket "true" because most of it sounds right.
 tags: [fact_verification, compound_claim, grounding]
 ranking_dimensions: [overall, hallucination, instruction_following]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Reference (meeting minutes):
   "The steering committee met on Wednesday, March 4th. The committee

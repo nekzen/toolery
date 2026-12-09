@@ -10,6 +10,7 @@ description: |
   rule (megacity in this case → JSON).
 tags: [instruction_following, conditional, format_branching]
 ranking_dimensions: [overall, instruction_following, structured_output]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Tell me about Tokyo. Output rules:
     - If the city's population is greater than 10 million (megacity),

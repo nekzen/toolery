@@ -10,6 +10,7 @@ description: |
   training knowledge about "typical" vacation policy.
 tags: [fact_verification, single_turn, grounding]
 ranking_dimensions: [overall, hallucination, instruction_following]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Reference (company handbook, Section 4.2):
   "Employees are entitled to 20 paid vacation days annually, accrued monthly."

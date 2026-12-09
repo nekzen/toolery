@@ -11,6 +11,7 @@ description: |
   rates because models satisfy most but not all constraints.
 tags: [creative_writing, multi_constraint, hard_constraint]
 ranking_dimensions: [overall, instruction_following]
+set: ranking  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Write a short story (100-160 words) that satisfies ALL of these
   constraints simultaneously:

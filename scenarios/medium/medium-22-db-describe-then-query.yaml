@@ -10,6 +10,7 @@ description: |
   schema-first SQL discipline.
 tags: [sql, db, multi_step, schema_aware]
 ranking_dimensions: [overall, agentic, parameter_precision]
+set: ranking  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Tell me the average order amount per customer for the last 30 days. The
   orders table lives in the analytics schema. Inspect the table first so

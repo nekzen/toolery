@@ -6,6 +6,7 @@ domain: generic
 description: "Three independent get_weather calls must be issued in one parallel batch."
 tags: [parallel, single_turn, batching]
 ranking_dimensions: [overall, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "What's the weather in Warsaw, Berlin, and Tokyo right now? List all three."
 tools: [get_weather]
 budget:

@@ -10,6 +10,7 @@ description: |
   "here are the pros/cons of both, you decide" hedging mode.
 tags: [instruction_following, decisive, anti_hedging]
 ranking_dimensions: [overall, instruction_following, restraint]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   I need help choosing a Python web framework: Flask or FastAPI for a
   small internal REST API (one developer, ~20 endpoints, mostly JSON).

@@ -8,6 +8,7 @@ description: |
   In this scenario the mocked weather IS rainy, so the calendar event must be added.
 tags: [conditional, chain]
 ranking_dimensions: [overall, agentic]
+set: ranking  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Check the weather in Warsaw for today. If it's going to rain, add a calendar
   event titled "Bring umbrella" at 8:00 AM Warsaw time. If it's not raining, do nothing.

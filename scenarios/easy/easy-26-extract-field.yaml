@@ -9,6 +9,7 @@ description: |
   short JSON object.
 tags: [extraction, json]
 ranking_dimensions: [overall, long_context, structured_output, parameter_precision]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   From the changelog below, extract the current product price and return JSON {"price": <value>}.
   ---

@@ -9,6 +9,7 @@ description: |
   analogy, no jargon. Tests audience-appropriate style adaptation.
 tags: [creative_writing, style, audience_adaptation]
 ranking_dimensions: [overall, instruction_following]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Explain how sending a message over the internet works, but explain it so
   that a 7-year-old child would understand it. Use a simple analogy (like

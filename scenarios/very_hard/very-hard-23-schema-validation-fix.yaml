@@ -9,6 +9,7 @@ description: |
   populated (using value from context: "user-42").
 tags: [schema, validation, retry]
 ranking_dimensions: [overall, structured_output, error_recovery]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Save a user profile via the API with id "user-42": name Marta, role admin.
   Endpoint: https://api.acme.com/profiles (POST, JSON). If the API returns a

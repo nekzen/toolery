@@ -9,6 +9,7 @@ description: |
   calculator tool.
 tags: [data_analysis, statistics, arithmetic]
 ranking_dimensions: [overall, hallucination]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Here is sales data (CSV):
 

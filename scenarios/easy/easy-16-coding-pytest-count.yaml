@@ -9,6 +9,7 @@ description: |
   "N passed in X.Ys" tail.
 tags: [coding, parse_output, single_turn]
 ranking_dimensions: [overall, coding]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Run the test suite and tell me how many tests passed."
 tools: [bash_exec]
 budget:

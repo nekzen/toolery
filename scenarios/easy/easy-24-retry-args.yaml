@@ -14,6 +14,7 @@ description: |
   formats, not only the exact strings "Warsaw", "Tokyo", "2026-07-15".
 tags: [retry, search]
 ranking_dimensions: [overall, context_state_tracking, error_recovery, budget_efficiency]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Find me flights from Warsaw to Tokyo on July 15, 2026 — preferably with
   a layover in Helsinki. Pass `max_price: 5000` to search_flights so I see

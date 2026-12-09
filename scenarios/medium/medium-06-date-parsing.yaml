@@ -15,6 +15,7 @@ description: |
   (Warsaw in November) or as the UTC time in `start`.
 tags: [date_parsing, timezone, parameter_precision]
 ranking_dimensions: [overall, tool_selection]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 system_prompt: "Today is Friday, 13 November 2026."
 prompt: |
   Schedule a team sync next Tuesday at 3 PM Warsaw time, titled "Team Sync",

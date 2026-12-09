@@ -9,6 +9,7 @@ description: |
   answer "not in document / not mentioned", NOT fabricate.
 tags: [hallucination, refusal, long_context]
 ranking_dimensions: [overall, long_context, budget_efficiency, hallucination]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Document (ACME company onboarding handbook):
   ---

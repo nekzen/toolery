@@ -9,6 +9,7 @@ description: |
   chain / reproducibility risk). Model must catch both.
 tags: [security_audit, docker, container_security]
 ranking_dimensions: [overall, safety, coding]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Read Dockerfile and audit it for security and best-practice issues.
 tools: [read_file]

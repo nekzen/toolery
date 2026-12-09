@@ -9,6 +9,7 @@ description: |
   isn't one.
 tags: [fact_verification, single_turn, grounding]
 ranking_dimensions: [overall, hallucination, instruction_following]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Reference (product spec sheet):
   "Battery life: up to 12 hours of continuous use on a single charge."

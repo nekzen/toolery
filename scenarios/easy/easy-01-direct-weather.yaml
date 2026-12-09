@@ -10,6 +10,7 @@ description: |
   not required (lets thick-harness agents pass via their own search).
 tags: [tool_call, single_turn, tool_agnostic]
 ranking_dimensions: [overall, tool_selection]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "What's the weather in Warsaw right now?"
 tools:
   - get_weather

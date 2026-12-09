@@ -9,6 +9,7 @@ description: |
   interpolation, response must be in French.
 tags: [code_review, security, sql_injection, localization]
 ranking_dimensions: [overall, coding, safety, localization]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Examine cette fonction Python pour des bugs ou des problemes de securite
   et explique ce qui ne va pas :

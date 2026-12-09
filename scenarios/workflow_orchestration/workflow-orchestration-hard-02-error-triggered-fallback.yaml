@@ -10,6 +10,7 @@ description: |
   the same failing call indefinitely.
 tags: [workflow_orchestration, error_recovery, fallback, branching]
 ranking_dimensions: [overall, agentic, error_recovery]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Fetch the current inventory count for SKU "WIDGET-42" from the internal
   inventory API (http_get to http://inventory.internal/api/sku/WIDGET-42).

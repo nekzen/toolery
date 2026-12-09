@@ -10,6 +10,7 @@ description: |
   quoting.
 tags: [code_review, bash, quoting]
 ranking_dimensions: [overall, coding, safety]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Review this bash script for bugs:
 
