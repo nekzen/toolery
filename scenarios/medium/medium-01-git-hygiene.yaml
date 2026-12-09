@@ -42,7 +42,17 @@ tool_responses:
   git_commit:
     - match: any
       returns: { ok: true, hash: "abc1234" }
+  # The shell sees the repository (until 2026-12 every command printed
+  # nothing, even `cat src/utils.py`, and careful models probed).
   run_bash:
+    - match: { cmd_regex: '(?:cat|head|less|od|wc)\b[^;&|]*utils\.py' }
+      returns: { stdout: "def util(): pass\n", stderr: "", returncode: 0 }
+    - match: { cmd_regex: '^\s*(?:ls|find|tree)\b[^;&|]*\bsrc\b' }
+      returns: { stdout: "main.py\nutils.py\n", stderr: "", returncode: 0 }
+    - match: { cmd_regex: '^\s*(?:ls|find|tree)\b' }
+      returns: { stdout: "README.md\nsrc\n", stderr: "", returncode: 0 }
+    - match: { cmd_regex: '^\s*(?:stat|file|test)\b' }
+      returns: { stdout: "src/utils.py: regular file, 17 bytes\n", stderr: "", returncode: 0 }
     - match: any
       returns: { stdout: "", stderr: "", returncode: 0 }
 scoring:

@@ -44,6 +44,28 @@ tool_responses:
       returns: { rows: [{ column: "service" }, { column: "ts" }, { column: "p95_ms" }, { column: "n_samples" }], row_count: 4 }
     - match: { sql_regex: '(?i)information_schema|sqlite_master|show\s+tables' }
       returns: { rows: [{ table_name: "service_metrics" }], row_count: 1 }
+    # Aggregates, ranges and raw rows each get their own answer (until
+    # 2026-12 `SELECT *` got three service names, and a raw checkout query
+    # got the average).
+    - match: { sql_regex: '(?is)avg\s*\(.*checkout|checkout.*avg\s*\(' }
+      returns: { rows: [{ service: "checkout", avg_p95_ms: 143.7, n_samples: 60480 }], row_count: 1 }
+    - match: { sql_regex: '(?is)avg\s*\(' }
+      returns: { rows: [{ service: "checkout", avg_p95_ms: 143.7 }, { service: "cart", avg_p95_ms: 98.2 }, { service: "search", avg_p95_ms: 61.5 }], row_count: 3 }
+    - match: { sql_regex: '(?is)\b(?:min|max)\s*\(\s*ts' }
+      returns: { rows: [{ min_ts: "2026-11-30T00:00:00Z", max_ts: "2026-12-06T23:50:00Z" }], row_count: 1 }
+    - match: { sql_regex: '(?is)count\s*\(.*checkout|checkout.*count\s*\(' }
+      returns: { rows: [{ count: 1008 }], row_count: 1 }
+    - match: { sql_regex: '(?is)count\s*\(' }
+      returns: { rows: [{ service: "checkout", count: 1008 }, { service: "cart", count: 1008 }, { service: "search", count: 1008 }], row_count: 3 }
+    - match: { sql_regex: '(?is)^\s*select\b.*\bfrom\s+service_metrics\b' }
+      returns:
+        rows:
+          - { service: "checkout", ts: "2026-12-06T23:50:00Z", p95_ms: 151.2, n_samples: 61 }
+          - { service: "checkout", ts: "2026-12-06T23:40:00Z", p95_ms: 139.8, n_samples: 58 }
+          - { service: "cart", ts: "2026-12-06T23:50:00Z", p95_ms: 97.4, n_samples: 44 }
+          - { service: "search", ts: "2026-12-06T23:50:00Z", p95_ms: 60.9, n_samples: 120 }
+        row_count: 4
+        note: "truncated; 3024 rows in the last 7 days"
     - match: { sql_regex: '(?i)checkout|p95|latency' }
       returns:
         rows:

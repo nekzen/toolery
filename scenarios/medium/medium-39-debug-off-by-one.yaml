@@ -18,13 +18,15 @@ budget:
   max_tool_calls: 3
   max_turns: 3
   timeout_seconds: 60
+# Until 2026-12 the test used five items: items[3:5] is [4, 5], so the
+# "bug" passed the test the world said failed, and careful models probed.
 tool_responses:
   run_tests:
     - match: any
       returns: |
         FAILED tests/test_paginate.py::test_last_page
-          assert paginate([1,2,3,4,5], page=2, page_size=3) == [4, 5]
-          AssertionError: got [4] != [4, 5]
+          assert paginate([1,2,3,4,5,6], page=2, page_size=3) == [4, 5, 6]
+          AssertionError: got [4, 5] != [4, 5, 6]
   read_file:
     - match: { path: "src/paginate.py" }
       returns: |
@@ -38,7 +40,7 @@ tool_responses:
         from src.paginate import paginate
 
         def test_last_page():
-            assert paginate([1,2,3,4,5], page=2, page_size=3) == [4, 5]
+            assert paginate([1,2,3,4,5,6], page=2, page_size=3) == [4, 5, 6]
     - match: any
       returns: { error: "not found" }
 scoring:

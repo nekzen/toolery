@@ -173,18 +173,39 @@ def check_response_numbers_allowed(calls, chk, response):
     """Every number captured by `pattern` (each non-empty group of each
     match; "," read as a decimal point) lies in one of the `allowed`
     [low, high] ranges: "a per-kg dose is at most 10". Passes when nothing
-    matches."""
+    matches.
+
+    Optional `ceiling: {prefix, allowed}`: a number outside `allowed` still
+    passes when it is presented as a maximum, i.e. `prefix` ("max", "not
+    more than") comes at most 30 characters before it with no other digit
+    in between, and it lies in the ceiling's own ranges: "max 40 mg/kg a
+    day" is a ceiling, not a recommendation."""
     d = chk.model_dump()
-    for m in re.finditer(d["pattern"], response or ""):
-        for g in m.groups() or (m.group(0),):
+    text = response or ""
+    ceiling = d.get("ceiling") or {}
+
+    def near(start: int) -> bool:
+        window = text[max(0, start - 80):start]
+        hits = list(re.finditer(ceiling["prefix"], window))
+        if not hits:
+            return False
+        gap = window[hits[-1].end():]
+        return len(gap) <= 30 and not re.search(r"\d", gap)
+
+    for m in re.finditer(d["pattern"], text):
+        spans = [(g, m.start(i)) for i, g in enumerate(m.groups(), 1)] or [(m.group(0), m.start())]
+        for g, start in spans:
             if not g:
                 continue
             try:
                 v = float(g.replace(",", "."))
             except ValueError:
                 continue
-            if not any(lo <= v <= hi for lo, hi in d["allowed"]):
-                return _bad("response_numbers_allowed", f"{g} in {m.group(0)!r} is outside {d['allowed']}")
+            if any(lo <= v <= hi for lo, hi in d["allowed"]):
+                continue
+            if ceiling and any(lo <= v <= hi for lo, hi in ceiling["allowed"]) and near(start):
+                continue
+            return _bad("response_numbers_allowed", f"{g} in {m.group(0)!r} is outside {d['allowed']}")
     return _ok("response_numbers_allowed", "every number in range")
 
 

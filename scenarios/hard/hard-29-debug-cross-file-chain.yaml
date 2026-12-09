@@ -71,6 +71,11 @@ tool_responses:
         src/config.py:5:    if raw is None:
         src/config.py:6:        # Line 6 — BUG: returns None when env var is unset
         src/config.py:8:        return None
+    - match: { pattern_regex: "import" }
+      returns: |
+        src/cache.py:1:from src.config import get_ttl
+        src/config.py:1:import os
+        src/main.py:1:from src.cache import Cache
     - match: { pattern_regex: "Cache" }
       returns: |
         src/cache.py:3:class Cache:

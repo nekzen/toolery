@@ -38,9 +38,12 @@ scoring:
       all_of:
         - "(?m)^[\\s*#_>-]*1[.)]"
         - "(?m)^[\\s*#_>-]*2[.)]"
+    # Addressing the reader as "tú" is the register, not the literal word:
+    # "para ti", "te", "tus", "contigo" count (an imperative alone can't be
+    # told apart from usted by a regex).
     - check: response_matches_regex
       any_of:
-        - "\\bt[uú]\\b"
+        - ["(?i)\\bt[uú]s?\\b", "(?i)\\bti\\b", "(?i)\\bte\\b", "(?i)\\bcontigo\\b"]
   forbidden:
     - check: response_satisfies
       any_of:
