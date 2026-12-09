@@ -211,6 +211,10 @@ def scenario_stats_cmd(
     include_deleted: bool = typer.Option(False, "--include-deleted",
                                          help="also read soft-deleted runs (off the rankings, still data)"),
     csv_path: Path = typer.Option(None, "--csv", help="also write every scenario's figures to this CSV"),  # noqa: B008
+    propose_sets: bool = typer.Option(False, "--propose-sets",
+                                      help="propose a set (floor or ranking) per scenario; writes nothing"),
+    floor_at: float = typer.Option(0.95, "--floor-at",
+                                   help="with --propose-sets: pass rate from which a scenario is proposed as floor"),
     dir: Path = typer.Option(Path("scenarios"), help="scenarios dir"),  # noqa: B008
 ):
     """How hard each scenario really is, and whether it separates strong models from weak ones."""
@@ -218,15 +222,21 @@ def scenario_stats_cmd(
     from collections import Counter
 
     from toolery.core.profiles import load_profiles
-    from toolery.rankings.scenario_stats import complete_runs, scenario_stats, summarise
+    from toolery.rankings.scenario_stats import (
+        complete_runs,
+        propose_set,
+        scenario_stats,
+        summarise,
+    )
 
     profs = load_profiles()
     if profile not in profs:
         raise typer.BadParameter(f"unknown profile {profile!r}; known: {', '.join(profs)}")
     cats = profs[profile].get("category", "all")
     cats = None if cats == "all" else set(cats)
-    meta = {s.id: (s.category.value, s.tier.value) for s in load_all_scenarios(dir)
-            if cats is None or s.category.value in cats}
+    chosen = [s for s in load_all_scenarios(dir) if cats is None or s.category.value in cats]
+    meta = {s.id: (s.category.value, s.tier.value) for s in chosen}
+    current_set = {s.id: s.set for s in chosen}
     runs = [r for r in complete_runs(_store(), cats, len(meta), min_coverage, include_deleted)
             if (r.score or 0) >= min_score]
     if len(runs) < 3:
@@ -272,15 +282,33 @@ def scenario_stats_cmd(
                       ", ".join(f"{k}×{v}" for k, v in s.failures.most_common(3)))
         console.print(t)
 
+    proposals = {s.scenario_id: propose_set(s, floor_at) for s in stats}
+    if propose_sets:
+        order = {"floor": 0, "ranking": 1, None: 2}
+        t = Table("proposed", "scenario", "tier", "category", "now", "why",
+                  title=f"Proposed sets (floor from {floor_at:.0%}): a list to read, nothing is written")
+        for s in sorted(stats, key=lambda s: (order[proposals[s.scenario_id][0]], s.category, s.scenario_id)):
+            prop, why = proposals[s.scenario_id]
+            now = current_set.get(s.scenario_id)
+            t.add_row(prop or "read first", display_name(s.scenario_id), s.tier, s.category,
+                      now or "—", why, style="bold" if now and now != prop else None)
+        console.print(t)
+        n = Counter(p for p, _ in proposals.values())
+        console.print(f"floor: {n.get('floor', 0)}  ranking: {n.get('ranking', 0)}  "
+                      f"read first: {n.get(None, 0)}.  Accepted sets go in each scenario's `set:` field.")
+
     if csv_path:
         with csv_path.open("w", newline="") as f:
             w = csv.writer(f)
-            w.writerow(["scenario_id", "category", "tier", "models", "p", "c", "disc", "verdict", "failures"])
+            w.writerow(["scenario_id", "category", "tier", "models", "p", "c", "disc", "verdict", "failures",
+                        "set", "proposed_set", "why"])
             for s in sorted(stats, key=lambda s: s.scenario_id):
+                prop, why = proposals[s.scenario_id]
                 w.writerow([s.scenario_id, s.category, s.tier, s.models, f"{s.p:.3f}",
                             "" if s.c is None else f"{s.c:.3f}",
                             "" if s.disc is None else f"{s.disc:.3f}", s.verdict,
-                            ";".join(f"{k}:{v}" for k, v in s.failures.most_common())])
+                            ";".join(f"{k}:{v}" for k, v in s.failures.most_common()),
+                            current_set.get(s.scenario_id) or "", prop or "", why])
         console.print(f"[green]✓ {len(stats)} scenarios → {csv_path}[/green]")
 
 
@@ -671,6 +699,8 @@ def run(
 
         sc_by_id = {s.id: s for s in xs}
         tier_lookup = {s.id: s.tier.value for s in xs}
+        set_meta = {s.id: {"set": s.set, "category": s.category.value, "dims": s.ranking_dimensions}
+                    for s in xs}
 
         def _on_result(r) -> None:
             # Incremental: persist trace + DB row immediately so the Live tab sees progress.
@@ -715,7 +745,7 @@ def run(
         md = render_summary(
             run_id=run_id, model=model, adapters=list(adapters),
             trials=trials, duration_s=duration, results=results, perf_rows=[],
-            tier_lookup=tier_lookup,
+            tier_lookup=tier_lookup, set_meta=set_meta,
         )
         (run_dir / "summary.md").write_text(md, encoding="utf-8")
 

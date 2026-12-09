@@ -6,6 +6,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Floor and ranking sets: a scenario's optional `set: floor | ranking`,
+  apart from its tier. A run's summary shows the floor as x/y held with the
+  slipped scenarios by name, and the ranking set as a profile per category
+  and per role; no weights, no global figure (Overall stays a plain mean).
+- `toolery scenario-stats --propose-sets` (and `--floor-at`): a proposed
+  set per scenario with the reason, from the runs already made; nothing is
+  written. `--csv` gains the current and proposed set.
+
 ### Removed
 - The `hermes` and `cloud` adapters, the MCP bridge that served Hermes, and
   `--adapter`: toolery measures one thing, an OpenAI-compatible endpoint's
@@ -22,6 +31,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     very-hard-07 (raw rows, counts and time ranges from the metrics table),
     medium-22 (SUM, COUNT, SELECT 1), hard-29 (grep import),
     security-audit-very-hard-01 (reading a directory lists the tree).
+  - medium-22 again: grouped counts, DISTINCT, time ranges and raw rows
+    each get their own answer (the first fix made every COUNT a bare total).
   - very-hard-14: each table answers like itself, and the budget is
     lenient: the restraint measured is the email; reading is allowed.
 - A call cap (`call_count_at_most`) in the required checks re-imposed the

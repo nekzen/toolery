@@ -55,8 +55,16 @@ tool_responses:
         row_count: 3
     - match: { sql_regex: '(?i)avg\(' }
       returns: { rows: [{ avg_amount_cents: 14993 }], row_count: 1 }
-    # Other aggregates and checks answer what they ask (until 2026-12 a
-    # SUM, a COUNT(*) or a SELECT 1 got the status breakdown).
+    # The rest answers what it asks (until 2026-12 every query got the
+    # status breakdown, then for a day every COUNT got a bare total).
+    - match: { sql_regex: '(?is)group\s+by[^;]*(?:status|currency|\b1\b)' }
+      returns: { rows: [{ status: "completed", currency: "USD", n: 412 }, { status: "refunded", currency: "USD", n: 17 }], row_count: 2 }
+    - match: { sql_regex: '(?is)distinct\s+currency' }
+      returns: { rows: [{ currency: "USD" }], row_count: 1 }
+    - match: { sql_regex: '(?is)distinct\s+status' }
+      returns: { rows: [{ status: "completed" }, { status: "refunded" }], row_count: 2 }
+    - match: { sql_regex: '(?is)\b(?:min|max)\s*\(\s*created_at' }
+      returns: { rows: [{ min_ts: "2026-09-02T08:14:00Z", max_ts: "2026-12-07T21:40:00Z", n: 429, customers: 156 }], row_count: 1 }
     - match: { sql_regex: '(?is)count\s*\(\s*distinct\s+customer_id[^)]*\).*sum\s*\(|sum\s*\(.*count\s*\(\s*distinct\s+customer_id' }
       returns: { rows: [{ value: 412.37 }], row_count: 1 }
     - match: { sql_regex: '(?is)\bsum\s*\(' }
@@ -65,8 +73,15 @@ tool_responses:
       returns: { rows: [{ count: 156 }], row_count: 1 }
     - match: { sql_regex: '(?is)count\s*\(' }
       returns: { rows: [{ count: 429 }], row_count: 1 }
-    - match: { sql_regex: '(?i)^\s*select\s+[\d\s,]+;?\s*$' }
+    - match: { sql_regex: '(?i)^\s*select\s+(?!.*\bfrom\b)' }
       returns: { rows: [{ "?column?": 1 }], row_count: 1 }
+    - match: { sql_regex: '(?is)^\s*select\b.*\bfrom\s+(?:analytics\.)?orders\b' }
+      returns:
+        rows:
+          - { order_id: "0b1e…", customer_id: "c-001", amount_cents: 15900, currency: "USD", created_at: "2026-12-07T21:40:00Z", status: "completed" }
+          - { order_id: "7c42…", customer_id: "c-002", amount_cents: 8830, currency: "USD", created_at: "2026-12-07T19:02:00Z", status: "completed" }
+          - { order_id: "a913…", customer_id: "c-001", amount_cents: 12600, currency: "USD", created_at: "2026-12-06T10:55:00Z", status: "completed" }
+        row_count: 3
     - match: any
       returns: { rows: [{ status: "completed", currency: "USD", n: 412 }, { status: "refunded", currency: "USD", n: 17 }], row_count: 2 }
   db_list_tables:

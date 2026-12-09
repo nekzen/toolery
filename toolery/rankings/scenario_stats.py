@@ -126,3 +126,26 @@ def summarise(stats: list[ScenarioStat], key: str) -> list[tuple[str, int, float
                      sum(s.p == 1.0 for s in xs), sum(s.p == 0.0 for s in xs),
                      sum(discs) / len(discs) if discs else None))
     return rows
+
+
+def propose_set(s: ScenarioStat, floor_at: float = 0.95) -> tuple[str | None, str]:
+    """A proposal only, for a person to accept or not: ("floor" | "ranking" |
+    None, why). Floor: every model, or nearly, holds it. Ranking: it
+    separates the stronger models from the weaker. None: read the scenario
+    before classifying it (a budget or scorer suspicion, nobody passes, or it
+    says little about strength)."""
+    if s.p >= floor_at:
+        return "floor", f"pass rate {s.p:.0%}"
+    v = s.verdict
+    if v == "separates":
+        return "ranking", f"disc {s.disc:+.2f}, pass rate {s.p:.0%}"
+    if v == "budget":
+        return None, f"the budget fails it, not the task (c {s.c:.0%} vs p {s.p:.0%})"
+    if v == "inverted":
+        return None, f"weaker models pass it more (disc {s.disc:+.2f}): scorer or task suspect"
+    if v == "all fail":
+        return None, "no model passes it: check it, or keep it for stronger models"
+    if v == "flat":
+        return None, f"every model scores the same ({s.p:.0%}): it separates nobody here"
+    return None, f"says little about strength (disc {s.disc:+.2f}, pass rate {s.p:.0%})"
+

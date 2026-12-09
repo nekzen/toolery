@@ -151,6 +151,11 @@ class Scenario(BaseModel):
     description: str
     tags: list[str] = []
     ranking_dimensions: list[str] = ["overall"]
+    # Which half of the measurement the scenario belongs to, apart from its
+    # tier (difficulty): "floor" is what any usable model must hold (read as
+    # x/y, failures by name), "ranking" is what tells usable models apart
+    # (read as a profile per category and role). None: not classified yet.
+    set: Literal["floor", "ranking"] | None = None
     prompt: str
     system_prompt: str | None = None
     tools: list[str]

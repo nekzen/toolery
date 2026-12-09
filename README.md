@@ -216,6 +216,14 @@ toolery rp-report --failures          # roleplay probes per probe and context le
   `--budget-slack 2`, the model may continue up to twice the limit; the
   score is computed on the trace cut where a normal run would have stopped,
   while correctness tells whether the model would have got there.
+- **Floor and ranking.** A scenario can belong to one of two sets, apart
+  from its tier: `floor` (what any usable model must hold) or `ranking`
+  (what tells usable models apart). A run's summary then shows the floor as
+  x/y with the scenarios that slipped by name, and the ranking set as a
+  profile per category and per role (`ranking_dimensions`). There is no
+  weighting and no global figure: Overall stays a plain mean, for
+  reference. `toolery scenario-stats --propose-sets` proposes a set per
+  scenario from the runs already made; a person writes the accepted ones.
 - **Judge** and **speed** stay apart from the score. The LLM judge reads
   some roleplay replies (below); llama-benchy measures prompt processing and
   generation speed when you ask for it. Neither changes the score, which
@@ -318,6 +326,8 @@ tags: [code_review, security, sql_injection]   # free-text tags, informational o
 
 ranking_dimensions: [overall, coding, safety]  # tags for `toolery rankings` dimensions;
                                                 # the TUI uses `category` only
+set: ranking                                    # optional: floor | ranking (see How the
+                                                # score works); independent of the tier
 
 prompt: |
   The exact text sent to the model. Must be in English. Include any code
@@ -638,7 +648,7 @@ not the same test.
 |---|---|
 | `toolery scenarios` | Lists the scenarios (`--tier`, `--json`). |
 | `toolery profiles` | Shows the profiles and what each one sets. |
-| `toolery scenario-stats` | Per scenario, over each model's latest complete run: its real pass rate and whether it separates strong models from weak ones (`disc`). Lists the suspects: budget (solved, but over the tool-call budget), inverted, noise, failed by all. `--min-score 0.75` keeps only the top models; `--include-deleted` reads soft-deleted runs too; `--csv` writes every figure. |
+| `toolery scenario-stats` | Per scenario, over each model's latest complete run: its real pass rate and whether it separates strong models from weak ones (`disc`). Lists the suspects: budget (solved, but over the tool-call budget), inverted, noise, failed by all. `--min-score 0.75` keeps only the top models; `--include-deleted` reads soft-deleted runs too; `--csv` writes every figure. `--propose-sets` lists a proposed set per scenario (floor from `--floor-at`, default 95% pass rate; ranking when it separates; the rest to read first) and writes nothing. |
 | `toolery perf --model M` | Speed only, with llama-benchy (`--depth 0,8192,32768` charts how speed falls with context). |
 | `toolery efficiency` | Capability next to cost per model: correctness, strict score, share over budget, tokens and seconds per solved trial. |
 | `toolery rankings --regen` | Writes ranking tables per dimension (tier-weighted) to `results/rankings/`. |

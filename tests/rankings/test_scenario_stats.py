@@ -77,3 +77,16 @@ def test_deleted_runs_only_on_request(tmp_path):
     store.delete_run("r-m4")
     assert len(complete_runs(store, {"coding"}, expected=len(META))) == 3
     assert len(complete_runs(store, {"coding"}, expected=len(META), include_deleted=True)) == 4
+
+
+def test_propose_sets(tmp_path):
+    from toolery.rankings.scenario_stats import propose_set
+    runs = complete_runs(_store(tmp_path), {"coding"}, expected=len(META))
+    by = {s.scenario_id: s for s in scenario_stats(runs, META)}
+    assert propose_set(by["easy"])[0] == "floor"
+    assert propose_set(by["good"])[0] == "ranking"
+    # Suspects are not classified: they are read first.
+    assert propose_set(by["flip"])[0] is None and "suspect" in propose_set(by["flip"])[1]
+    assert propose_set(by["wall"])[0] is None
+    # The floor threshold is the caller's: at 50%, a scenario half the models pass is floor.
+    assert propose_set(by["good"], floor_at=0.5)[0] == "floor"

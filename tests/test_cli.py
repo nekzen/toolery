@@ -35,7 +35,7 @@ def test_cli_run_wires_in_flight_callbacks(tmp_path, monkeypatch):
         category=types.SimpleNamespace(value="general"),
         budget=types.SimpleNamespace(timeout_seconds=30),
         tags=[],
-        ranking_dimensions=[],
+        ranking_dimensions=[], set=None,
     )
     monkeypatch.setattr(cli_module, "load_all_scenarios", lambda _p: [fake_scenario])
 
@@ -97,7 +97,7 @@ def test_cli_run_comma_category_filters_multiple(tmp_path, monkeypatch):
             tier=types.SimpleNamespace(value="easy"),
             category=types.SimpleNamespace(value=cat),
             budget=types.SimpleNamespace(timeout_seconds=30),
-            tags=[], ranking_dimensions=[],
+            tags=[], ranking_dimensions=[], set=None,
         )
 
     scenarios = [_scn("s-code", "coding"), _scn("s-debug", "debugging"),
@@ -161,7 +161,7 @@ def test_cli_run_resume_rehydrates_config_and_skips_completed(tmp_path, monkeypa
         tier=types.SimpleNamespace(value="easy"),
         category=types.SimpleNamespace(value="general"),
         budget=types.SimpleNamespace(timeout_seconds=30),
-        tags=[], ranking_dimensions=[],
+        tags=[], ranking_dimensions=[], set=None,
     )
     monkeypatch.setattr(cli_module, "load_all_scenarios", lambda _p: [fake_scenario])
 

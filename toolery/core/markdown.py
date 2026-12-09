@@ -43,10 +43,52 @@ def _tier_breakdown(results: list[ScenarioResult], tier_lookup: dict[str, str]) 
     return out
 
 
+def _set_breakdown(results: list[ScenarioResult], set_meta: dict[str, dict]) -> dict:
+    """Per adapter: the floor (scenarios held in every trial, x/y, and the
+    ones that slipped, by name) and the ranking profile (mean score per
+    category and per ranking dimension, over the ranking scenarios). No
+    weights and no global figure: the profile is read row by row.
+
+    `set_meta`: scenario id -> {"set", "category", "dims"}. Scenarios without
+    a set are left out; with none classified, the result is empty."""
+    trials: dict[str, dict[str, list[ScenarioResult]]] = defaultdict(lambda: defaultdict(list))
+    for r in results:
+        if (set_meta.get(r.scenario_id) or {}).get("set"):
+            trials[r.adapter][r.scenario_id].append(r)
+    out = {}
+    for a, by_sid in trials.items():
+        floor = {sid: rs for sid, rs in by_sid.items() if set_meta[sid]["set"] == "floor"}
+        held = [sid for sid, rs in floor.items() if all(r.status == "pass" for r in rs)]
+        slipped = sorted(
+            ((sid, sum(r.status == "pass" for r in rs), len(rs)) for sid, rs in floor.items() if sid not in held),
+            key=lambda x: (x[1] / x[2], x[0]))
+        cats: dict[str, list[float]] = defaultdict(list)
+        dims: dict[str, list[float]] = defaultdict(list)
+        for sid, rs in by_sid.items():
+            if set_meta[sid]["set"] != "ranking":
+                continue
+            score = sum(r.score for r in rs) / len(rs)
+            cats[set_meta[sid]["category"]].append(score)
+            for d in set_meta[sid]["dims"]:
+                if d != "overall":
+                    dims[d].append(score)
+        out[a] = {
+            "floor_held": len(held), "floor_n": len(floor),
+            "floor_slipped": [{"scenario_id": sid, "passed": p, "trials": n} for sid, p, n in slipped],
+            "by_category": sorted(((c, _pct(sum(v) / len(v)), len(v)) for c, v in cats.items()),
+                                  key=lambda x: x[0]),
+            "by_dimension": sorted(((d, _pct(sum(v) / len(v)), len(v)) for d, v in dims.items()),
+                                   key=lambda x: x[0]),
+        }
+    return out
+
+
 def render_summary(*, run_id, model, adapters, trials, duration_s, results,
-                   perf_rows, tier_lookup: dict[str, str] | None = None) -> str:
+                   perf_rows, tier_lookup: dict[str, str] | None = None,
+                   set_meta: dict[str, dict] | None = None) -> str:
     tier_lookup = tier_lookup or {}
     overall = _tier_breakdown(results, tier_lookup)
+    sets = _set_breakdown(results, set_meta or {})
     top_failures = [
         {"scenario_id": r.scenario_id, "adapter": r.adapter,
          "failure_kind": r.failure_kind, "detail": ""}
@@ -57,7 +99,7 @@ def render_summary(*, run_id, model, adapters, trials, duration_s, results,
         run_id=run_id, model=model, adapters=list(adapters), trials=trials,
         scenarios_n=len({r.scenario_id for r in results}),
         duration_s=duration_s, results=results, overall=overall,
-        top_failures=top_failures, perf_rows=perf_rows,
+        top_failures=top_failures, perf_rows=perf_rows, sets=sets,
     )
 
 
