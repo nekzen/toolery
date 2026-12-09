@@ -11,6 +11,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   apart from its tier. A run's summary shows the floor as x/y held with the
   slipped scenarios by name, and the ranking set as a profile per category
   and per role; no weights, no global figure (Overall stays a plain mean).
+- A run summary shows "—" for a tier the run did not touch (it showed 0.0%).
 - `toolery scenario-stats --propose-sets` (and `--floor-at`): a proposed
   set per scenario with the reason, from the runs already made; nothing is
   written. `--csv` gains the current and proposed set.

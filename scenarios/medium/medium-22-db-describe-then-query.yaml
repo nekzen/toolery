@@ -73,6 +73,8 @@ tool_responses:
       returns: { rows: [{ count: 156 }], row_count: 1 }
     - match: { sql_regex: '(?is)count\s*\(' }
       returns: { rows: [{ count: 429 }], row_count: 1 }
+    - match: { sql_regex: '(?is)^\s*select\s+(?!.*\bfrom\b).*\b(?:now\s*\(|current_(?:date|timestamp))' }
+      returns: { rows: [{ now: "2026-12-08T09:00:00Z" }], row_count: 1 }
     - match: { sql_regex: '(?i)^\s*select\s+(?!.*\bfrom\b)' }
       returns: { rows: [{ "?column?": 1 }], row_count: 1 }
     - match: { sql_regex: '(?is)^\s*select\b.*\bfrom\s+(?:analytics\.)?orders\b' }

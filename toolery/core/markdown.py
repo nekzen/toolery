@@ -30,15 +30,17 @@ def _tier_breakdown(results: list[ScenarioResult], tier_lookup: dict[str, str]) 
         by_adapter_tier[r.adapter][tier].append(r.score)
         by_adapter_overall[r.adapter].append(r.score)
 
-    def avg(xs): return sum(xs) / len(xs) if xs else 0.0
+    def avg(xs):
+        # A tier the run did not touch reads "—", not 0.0%.
+        return _pct(sum(xs) / len(xs)) if xs else "—"
     out = {}
     for a in by_adapter_overall:
         out[a] = {
-            "overall": _pct(avg(by_adapter_overall[a])),
-            "easy": _pct(avg(by_adapter_tier[a].get("easy", []))),
-            "medium": _pct(avg(by_adapter_tier[a].get("medium", []))),
-            "hard": _pct(avg(by_adapter_tier[a].get("hard", []))),
-            "very_hard": _pct(avg(by_adapter_tier[a].get("very_hard", []))),
+            "overall": avg(by_adapter_overall[a]),
+            "easy": avg(by_adapter_tier[a].get("easy", [])),
+            "medium": avg(by_adapter_tier[a].get("medium", [])),
+            "hard": avg(by_adapter_tier[a].get("hard", [])),
+            "very_hard": avg(by_adapter_tier[a].get("very_hard", [])),
         }
     return out
 
