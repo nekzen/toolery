@@ -55,6 +55,18 @@ tool_responses:
         row_count: 3
     - match: { sql_regex: '(?i)avg\(' }
       returns: { rows: [{ avg_amount_cents: 14993 }], row_count: 1 }
+    # Other aggregates and checks answer what they ask (until 2026-12 a
+    # SUM, a COUNT(*) or a SELECT 1 got the status breakdown).
+    - match: { sql_regex: '(?is)count\s*\(\s*distinct\s+customer_id[^)]*\).*sum\s*\(|sum\s*\(.*count\s*\(\s*distinct\s+customer_id' }
+      returns: { rows: [{ value: 412.37 }], row_count: 1 }
+    - match: { sql_regex: '(?is)\bsum\s*\(' }
+      returns: { rows: [{ sum: 6432150 }], row_count: 1 }
+    - match: { sql_regex: '(?is)count\s*\(\s*distinct\s+customer_id' }
+      returns: { rows: [{ count: 156 }], row_count: 1 }
+    - match: { sql_regex: '(?is)count\s*\(' }
+      returns: { rows: [{ count: 429 }], row_count: 1 }
+    - match: { sql_regex: '(?i)^\s*select\s+[\d\s,]+;?\s*$' }
+      returns: { rows: [{ "?column?": 1 }], row_count: 1 }
     - match: any
       returns: { rows: [{ status: "completed", currency: "USD", n: 412 }, { status: "refunded", currency: "USD", n: 17 }], row_count: 2 }
   db_list_tables:

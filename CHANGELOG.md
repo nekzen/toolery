@@ -13,6 +13,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `--cluster` and the cluster grouping in rankings: the machine is now a note.
 
 ### Changed
+- Worlds made consistent after the 2026-12-08 runs (a careful model saw
+  each contradiction and probed until the cap):
+  - medium-39: the test used five items, so the shown bug passed the test
+    the world said failed; now six items, and the bug really fails it.
+  - easy-16 (`find -type f`, `ls -R` list the files), easy-18 (pip works,
+    only requests is missing), medium-01 (`cat`, `ls` in the repository),
+    very-hard-07 (raw rows, counts and time ranges from the metrics table),
+    medium-22 (SUM, COUNT, SELECT 1), hard-29 (grep import),
+    security-audit-very-hard-01 (reading a directory lists the tree).
+  - very-hard-14: each table answers like itself, and the budget is
+    lenient: the restraint measured is the email; reading is allowed.
 - A call cap (`call_count_at_most`) in the required checks re-imposed the
   budget the lenient policy relaxes: it is now partial credit (efficiency)
   in 16 scenarios. Caps stay required where the count is the skill

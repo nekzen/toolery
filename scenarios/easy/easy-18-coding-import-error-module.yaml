@@ -27,7 +27,17 @@ tool_responses:
     # running the script said "no such file", even `ls /workspace`).
     - match: { command_regex: '(?:cat|head|less|sed)\b[^;&|]*script\.py' }
       returns: { stdout: "import sys\nimport json\nimport requests\n\nprint(requests.get(sys.argv[1]).status_code)\n", stderr: "", exit_code: 0, duration_ms: 2 }
-    - match: { command_regex: '(?:import\s+requests|pip3?\s+(?:show|list)|-m\s+pip)' }
+    # pip is there; only requests is missing (until 2026-12 `pip --version`
+    # answered "No module named 'requests'").
+    - match: { command_regex: '(?:pip3?|-m\s+pip)\s+(?:--version|-V)\b' }
+      returns: { stdout: "pip 24.0 from /usr/lib/python3/dist-packages/pip (python 3.12)\n", stderr: "", exit_code: 0, duration_ms: 300 }
+    - match: { command_regex: '(?:pip3?|-m\s+pip)\s+show\b' }
+      returns: { stdout: "", stderr: "WARNING: Package(s) not found: requests\n", exit_code: 1, duration_ms: 300 }
+    - match: { command_regex: '(?:pip3?|-m\s+pip)\s+(?:list|freeze)\b' }
+      returns: { stdout: "Package    Version\n---------- -------\npip        24.0\nsetuptools 69.0.3\n", stderr: "", exit_code: 0, duration_ms: 300 }
+    - match: { command_regex: '^\s*(?:which|command\s+-v)\b' }
+      returns: { stdout: "/usr/bin/pip3\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: 'import\s+requests' }
       returns: { stdout: "", stderr: "ModuleNotFoundError: No module named 'requests'\n", exit_code: 1, duration_ms: 40 }
     - match: { command_regex: '^\s*ls\b' }
       returns: { stdout: "script.py\n", stderr: "", exit_code: 0, duration_ms: 2 }
