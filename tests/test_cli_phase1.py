@@ -112,7 +112,7 @@ def test_cli_run_dry_run_reports_plan_without_executing(tmp_path, monkeypatch):
             tier=types.SimpleNamespace(value="easy"),
             category=types.SimpleNamespace(value="general"),
             budget=types.SimpleNamespace(timeout_seconds=30),
-            tags=[], ranking_dimensions=[],
+            tags=[], ranking_dimensions=[], set=None,
         )
         for i in range(3)
     ]
@@ -158,7 +158,7 @@ def test_cli_run_dry_run_json_reports_total_units(tmp_path, monkeypatch):
             tier=types.SimpleNamespace(value="easy"),
             category=types.SimpleNamespace(value="general"),
             budget=types.SimpleNamespace(timeout_seconds=30),
-            tags=[], ranking_dimensions=[],
+            tags=[], ranking_dimensions=[], set=None,
         )
         for i in range(3)
     ]
@@ -189,7 +189,7 @@ def test_cli_run_dry_run_rejects_bad_filter(tmp_path, monkeypatch):
             tier=types.SimpleNamespace(value="easy"),
             category=types.SimpleNamespace(value="general"),
             budget=types.SimpleNamespace(timeout_seconds=30),
-            tags=[], ranking_dimensions=[],
+            tags=[], ranking_dimensions=[], set=None,
         )
     ])
 

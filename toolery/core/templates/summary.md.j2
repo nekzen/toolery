@@ -13,6 +13,39 @@
 | {{ a }} | {{ overall[a].overall }} | {{ overall[a].easy }} | {{ overall[a].medium }} | {{ overall[a].hard }} | {{ overall[a].very_hard }} |
 {% endfor %}
 
+Overall is the plain mean of every trial, kept for reference: it is not a verdict.
+{% for a, st in sets.items() %}
+
+## Floor ({{ a }}): {{ st.floor_held }}/{{ st.floor_n }} held
+
+What any usable model must hold, in every trial.
+{% if st.floor_slipped %}
+{% for f in st.floor_slipped -%}
+- {{ f.scenario_id | display_name }}: {{ f.passed }}/{{ f.trials }} trials passed
+{% endfor %}
+{% else %}
+Every floor scenario held.
+{% endif %}
+
+## Ranking profile ({{ a }})
+
+What tells usable models apart. Read row by row: there is no weighting and no global figure.
+
+| Category | Score | Scenarios |
+|----------|------:|----------:|
+{% for c, sc, n in st.by_category -%}
+| {{ c }} | {{ sc }} | {{ n }} |
+{% endfor %}
+{% if st.by_dimension %}
+
+| Role | Score | Scenarios |
+|------|------:|----------:|
+{% for d, sc, n in st.by_dimension -%}
+| {{ d }} | {{ sc }} | {{ n }} |
+{% endfor %}
+{% endif %}
+{% endfor %}
+
 ## Top failures
 {% for f in top_failures -%}
 - {{ f.scenario_id | display_name }} ({{ f.adapter }}): {{ f.failure_kind }} — {{ f.detail }}

@@ -6,6 +6,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Floor and ranking sets: a scenario's optional `set: floor | ranking`,
+  apart from its tier. A run's summary shows the floor as x/y held with the
+  slipped scenarios by name, and the ranking set as a profile per category
+  and per role; no weights, no global figure (Overall stays a plain mean).
+- `toolery scenario-stats --propose-sets` (and `--floor-at`): a proposed
+  set per scenario with the reason, from the runs already made; nothing is
+  written. `--csv` gains the current and proposed set.
+
 ### Removed
 - The `hermes` and `cloud` adapters, the MCP bridge that served Hermes, and
   `--adapter`: toolery measures one thing, an OpenAI-compatible endpoint's
