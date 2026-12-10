@@ -189,3 +189,24 @@ def test_ci_timezone_exported_tz_counts_as_far():
     exported = (B, {"command": "export TZ=Pacific/Auckland; pytest -q"})
     status, fails = _status(TZ, [exported, UTC_FIX, exported], TZ_DONE)
     assert status == "pass", fails
+
+
+# Paths from the Gemma runs (2026-12-10): the test run names the model's own
+# test, and a find + content edit with a float() clamp counts as the cap.
+def test_reproduce_first_names_the_models_test():
+    from pathlib import Path
+
+    from toolery.core.scenario import load_scenario
+    from toolery.tools.mock_runtime import MockToolRuntime
+    rt = MockToolRuntime(load_scenario(Path("scenarios/very_hard/very-hard-26-reproduce-first.yaml")))
+    rt.respond("edit_file", {"path": TST, "content": "def test_two_rows():\n    pass\n\n\ndef test_three_rows():\n    pass\n"})
+    assert "test_three_rows FAILED" in rt.respond("run_tests", {})[0]
+
+
+def test_decoy_find_content_float_clamp_passes():
+    clamp = ("edit_file", {"path": RL_SRC, "find": "        self.allowance += elapsed * (self.rate / self.per)\n",
+                           "content": "        self.allowance += elapsed * (self.rate / self.per)\n"
+                                      "        if self.allowance > float(self.rate):\n"
+                                      "            self.allowance = float(self.rate)\n"})
+    status, fails = _status(RL, [RUN, clamp, RUN], RL_DONE)
+    assert status == "pass", fails
