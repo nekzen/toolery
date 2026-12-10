@@ -37,3 +37,6 @@ id_ed25519*
 # server address and API key (see toolery/core/localenv.py)
 toolery.env
 profiles.local.yaml
+
+# Local agent notes (machine-specific, never versioned)
+CLAUDE.local.md

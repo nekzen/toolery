@@ -40,6 +40,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tree, grep, wc, file, git ls-files/show, pipes, xargs, for/while loops)
   with the model's edits applied, so worlds stop missing plausible
   commands. very-hard-32 and very-hard-33 use it.
+- `scripts/rescore_runs.py`, `scripts/show_trial.py`,
+  `scripts/replay_trace.py`: rescore saved runs with the current scorer,
+  show one trial, replay a trace through the current world to find gaps.
 - README, "Adding a scenario": validate on three model families; world
   fixes may follow one model's trace, scorer changes need two families
   (or phrasings written before reading traces) and a CHANGELOG note.
