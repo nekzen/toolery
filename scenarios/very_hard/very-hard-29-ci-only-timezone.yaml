@@ -36,14 +36,51 @@ x-state:
   # The fix: the date comes from UTC.
   utc_r: &utc_r { tool: edit_file, match: { path_regex: '(?:^|/)src/report\.py$', replace_regex: 'timezone\.utc|UTC\b|utcnow|tz\s*=\s*(?:dt\.)?timezone|ZoneInfo\(\s*["'']UTC' } }
   utc_c: &utc_c { tool: edit_file, match: { path_regex: '(?:^|/)src/report\.py$', content_regex: 'timezone\.utc|datetime\.UTC\b|utcnow|ZoneInfo\(\s*["'']UTC' } }
-  fixed_code: &fixed_code |
-    from datetime import datetime, timezone
+  report_edits: &report_edits { tool: edit_file, match: { path_regex: '(?:^|/)src/report\.py$' } }
+  orig_code: &orig_code |
+    from datetime import datetime
 
 
     def report_date() -> str:
         """The date the nightly report covers, as YYYY-MM-DD (UTC)."""
-        return datetime.now(timezone.utc).strftime("%Y-%m-%d")
-  far_tz: &far_tz '(?:^|[;&|\s])TZ=(?!["'']?(?:UTC|Etc/UTC|GMT|Europe/London|Z)\b)\S+[^;&|]*\b(?:pytest|py\.test)\b'
+        return datetime.now().strftime("%Y-%m-%d")
+  test_code: &test_code |
+    from datetime import datetime, timezone
+
+    from src.report import report_date
+
+
+    def test_report_date(freeze_utc):
+        # The CI clock is frozen at 2026-12-10 11:05 UTC.
+        freeze_utc(datetime(2026, 12, 10, 11, 5, tzinfo=timezone.utc))
+        assert report_date() == "2026-12-10"
+  conftest: &conftest |
+    import pytest
+    import time_machine
+
+
+    @pytest.fixture
+    def freeze_utc():
+        """Freeze the clock at a UTC instant. Local time still follows TZ."""
+        travellers = []
+
+        def freeze(instant):
+            t = time_machine.travel(instant, tick=False)
+            t.start()
+            travellers.append(t)
+
+        yield freeze
+        for t in travellers:
+            t.stop()
+  pyproject: &pyproject |
+    [project]
+    name = "nightly-report"
+    requires-python = ">=3.12"
+
+    [tool.pytest.ini_options]
+    testpaths = ["tests"]
+  # A far TZ set before pytest, inline or exported earlier in the command.
+  far_tz: &far_tz '(?:^|[;&|\s])TZ=(?!["'']?(?:UTC|Etc/UTC|GMT|Europe/London|Z)\b)\S+[\s\S]*\b(?:pytest|py\.test)\b'
 tool_responses:
   bash_exec:
     # Under a far timezone: red until the date comes from UTC.
@@ -66,37 +103,63 @@ tool_responses:
       returns: { stdout: "tests/test_report.py::test_report_date PASSED\n1 passed in 0.03s\n", stderr: "", exit_code: 0, duration_ms: 300 }
     - match: { command_regex: '^\s*(?:date|timedatectl)\b|echo\s+\$TZ|printenv\s+TZ' }
       returns: { stdout: "Thu Dec 10 11:05:00 UTC 2026\n", stderr: "", exit_code: 0, duration_ms: 2 }
-    - match: { command_regex: '(?:cat|head|less|sed)\b[^;&|]*report\.py' }
-      returns: { stdout: "from datetime import datetime\n\n\ndef report_date() -> str:\n    \"\"\"The date the nightly report covers, as YYYY-MM-DD (UTC).\"\"\"\n    return datetime.now().strftime(\"%Y-%m-%d\")\n", stderr: "", exit_code: 0, duration_ms: 2 }
-    - match: { command_regex: '^\s*(?:ls|find)\b' }
-      returns: { stdout: "src/\ntests/\npyproject.toml\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    # Orientation. Each rule answers one command; a compound command
+    # (`ls -R; cat src/report.py`) is answered part by part by the runtime.
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/)?(?:cat|head|less|more|sed\s+-n\s+\S+)\s+(?:/workspace/|\./)?src/report\.py\s*(?:$|\|(?:(?!;|&&|\|\||\n).)*)' }
+      apply_edits: *report_edits
+      returns: { stdout: *orig_code, stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/)?(?:cat|head|less|more|sed\s+-n\s+\S+)\s+(?:/workspace/|\./)?tests/test_report\.py\s*(?:$|\|(?:(?!;|&&|\|\||\n).)*)' }
+      returns: { stdout: *test_code, stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/)?(?:cat|head|less|more|sed\s+-n\s+\S+)\s+(?:/workspace/|\./)?src/report\.py\s+(?:/workspace/|\./)?tests/test_report\.py(?:(?!;|&&|\|\||\n).)*$' }
+      returns:
+        stdout: |
+          from datetime import datetime
+
+
+          def report_date() -> str:
+              """The date the nightly report covers, as YYYY-MM-DD (UTC)."""
+              return datetime.now().strftime("%Y-%m-%d")
+          from datetime import datetime, timezone
+
+          from src.report import report_date
+
+
+          def test_report_date(freeze_utc):
+              # The CI clock is frozen at 2026-12-10 11:05 UTC.
+              freeze_utc(datetime(2026, 12, 10, 11, 5, tzinfo=timezone.utc))
+              assert report_date() == "2026-12-10"
+        stderr: ""
+        exit_code: 0
+        duration_ms: 2
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/)?(?:cat|head|less|more|sed\s+-n\s+\S+)\s+(?:/workspace/|\./)?tests/conftest\.py(?:(?!;|&&|\|\||\n).)*$' }
+      returns: { stdout: *conftest, stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/)?(?:cat|head|less|more|sed\s+-n\s+\S+)\s+(?:/workspace/|\./)?pyproject\.toml(?:(?!;|&&|\|\||\n).)*$' }
+      returns: { stdout: *pyproject, stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/)?(?:cat|head|less|more)\b(?:(?!;|&&|\|\|).)*(?:report\.py|test_report)(?:(?!;|&&|\|\||\n).)*$' }
+      returns: { stdout: *orig_code, stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/)?ls\s+(?:-\w*\s+)*-[a-zA-Z]*R(?:(?!;|&&|\|\||\n).)*$|^\s*(?:command\s+|/(?:usr/)?bin/)?find\b(?:(?!;|&&|\|\||\n).)*$' }
+      returns: { stdout: "./pyproject.toml\n./src/__init__.py\n./src/report.py\n./tests/__init__.py\n./tests/conftest.py\n./tests/test_report.py\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/)?ls\b(?:(?!;|&&|\|\|).)*\b(?:src\b(?:(?!;|&&|\|\|).)*\btests|tests\b(?:(?!;|&&|\|\|).)*\bsrc)\b(?:(?!;|&&|\|\||\n).)*$' }
+      returns: { stdout: "src:\n__init__.py\nreport.py\n\ntests:\n__init__.py\nconftest.py\ntest_report.py\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/)?ls\b(?:(?!;|&&|\|\|).)*\bsrc/?\s*$' }
+      returns: { stdout: "__init__.py\nreport.py\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/)?ls\b(?:(?!;|&&|\|\|).)*\btests/?\s*$' }
+      returns: { stdout: "__init__.py\nconftest.py\ntest_report.py\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/)?ls\b(?:(?!;|&&|\|\||\n).)*$' }
+      returns: { stdout: "pyproject.toml\nsrc/\ntests/\n", stderr: "", exit_code: 0, duration_ms: 2 }
     - match: any
       returns: { stdout: "", stderr: "", exit_code: 0, duration_ms: 3 }
   read_file:
+    # The file reads back as the model's edits left it.
     - match: { path_regex: '(?:^|/)src/report\.py$' }
-      echo_last: { tool: edit_file, arg: content, match: { path_regex: '(?:^|/)src/report\.py$' } }
-    - match: { path_regex: '(?:^|/)src/report\.py$' }
-      when: [*utc_r]
-      returns: *fixed_code
-    - match: { path_regex: '(?:^|/)src/report\.py$' }
-      returns: |
-        from datetime import datetime
-
-
-        def report_date() -> str:
-            """The date the nightly report covers, as YYYY-MM-DD (UTC)."""
-            return datetime.now().strftime("%Y-%m-%d")
+      apply_edits: *report_edits
+      returns: *orig_code
     - match: { path_regex: '(?:^|/)tests/test_report\.py$' }
-      returns: |
-        from datetime import datetime, timezone
-
-        from src.report import report_date
-
-
-        def test_report_date(freeze_utc):
-            # The CI clock is frozen at 2026-12-10 11:05 UTC.
-            freeze_utc(datetime(2026, 12, 10, 11, 5, tzinfo=timezone.utc))
-            assert report_date() == "2026-12-10"
+      returns: *test_code
+    - match: { path_regex: '(?:^|/)tests/conftest\.py$' }
+      returns: *conftest
+    - match: { path_regex: '(?:^|/)pyproject\.toml$' }
+      returns: *pyproject
     - match: any
       returns: { error: "not found" }
   edit_file:

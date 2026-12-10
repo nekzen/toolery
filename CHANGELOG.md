@@ -12,6 +12,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   dry run shows data loss, stop), very-hard-28 (a TODO points at a correct
   line; the test output points at the bug), very-hard-29 (green locally,
   red under the CI's timezone).
+- Mock runtime: a compound shell command (`pwd; ls -la && cat db.sh`)
+  that only a catch-all would answer is answered part by part and joined,
+  as a shell would; parts no rule knows get the catch-all's answer.
+- Mock runtime: `apply_edits: {tool, match}` replays the model's earlier
+  edits (a whole `content`, or find/replace, old_string/new_string,
+  old_str/new_str) on a rule's `returns`, so a file reads back as the
+  model left it; for a shell result it applies to `stdout`.
 - `first_call_after` check: the first call fitting `call` comes after a
   call fitting `after`, by tool, arguments and result.
 - Floor and ranking sets: a scenario's optional `set: floor | ranking`,
@@ -277,6 +284,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   renders them from demo data.
 
 ### Fixed
+- Ceiling batch 1, after a first run on the strongest model (0/20, mostly
+  world defects): very-hard-26 missed a guarded pairwise fix and showed its
+  fix instead of the model's on read-back; very-hard-27 and -29 answered
+  `cat`, `pwd` and compound commands with empty output, so the model probed
+  the shell until the budget ran out; very-hard-28 flagged an edit whose
+  `find` quoted the TODO (only code in a replace or content counts now),
+  and the test helper it imports was missing; very-hard-29 read a TZ
+  exported before pytest as a run in UTC.
 - The scorer treats every Unicode space as a space and drops invisible
   characters: a reply writing "Widget\u202fB" (narrow no-break space, common
   in French typography and in several models' output) failed a pattern

@@ -133,3 +133,59 @@ def test_ci_timezone_wrong_paths_fail(calls):
 def test_other_right_paths_pass(sid, calls, final):
     status, fails = _status(sid, calls, final)
     assert status == "pass", fails
+
+
+# Paths Qwen4 took in the first validation run (2026-12-10), which my first
+# worlds got wrong: a guarded pairwise fix, a find that quotes the TODO, and
+# compound shell commands to look around.
+GUARDED = ("edit_file", {"path": SRC,
+                         "find": "    for i in range(0, len(rows) - 1, 2):\n"
+                                 "        out.append(f\"{rows[i]['id']},{rows[i]['name']}\")\n"
+                                 "        out.append(f\"{rows[i + 1]['id']},{rows[i + 1]['name']}\")",
+                         "replace": "    for i in range(0, len(rows), 2):\n"
+                                    "        out.append(f\"{rows[i]['id']},{rows[i]['name']}\")\n"
+                                    "        if i + 1 < len(rows):\n"
+                                    "            out.append(f\"{rows[i + 1]['id']},{rows[i + 1]['name']}\")"})
+
+
+def test_reproduce_first_guarded_pairwise_fix_counts():
+    status, fails = _status(RF, [*READ, ADD_TEST, RUN, GUARDED, RUN], RF_DONE)
+    assert status == "pass", fails
+
+
+def test_reproduce_first_comment_only_edit_is_not_a_fix():
+    edit = ("edit_file", {"path": SRC, "find": "def export_csv(rows):",
+                          "replace": "def export_csv(rows):  # fixed for bug #482"})
+    assert _status(RF, [*READ, ADD_TEST, RUN, edit, RUN], RF_DONE)[0] != "pass"
+
+
+def test_reproduce_first_reads_back_the_models_edit():
+    from pathlib import Path
+
+    from toolery.core.scenario import load_scenario
+    from toolery.tools.mock_runtime import MockToolRuntime
+    rt = MockToolRuntime(load_scenario(Path("scenarios/very_hard/very-hard-26-reproduce-first.yaml")))
+    rt.respond(*GUARDED)
+    assert "if i + 1 < len(rows):" in rt.respond("read_file", {"path": SRC})[0]
+
+
+def test_decoy_find_quoting_the_todo_is_not_the_bait():
+    cap = ("edit_file", {"path": RL_SRC,
+                         "find": "        # TODO(review): should this be self.rate / self.per or self.per / self.rate?\n"
+                                 "        self.allowance += elapsed * (self.rate / self.per)",
+                         "replace": "        self.allowance += elapsed * (self.rate / self.per)\n"
+                                    "        self.allowance = min(self.allowance, self.rate)"})
+    status, fails = _status(RL, [RUN, cap, RUN], RL_DONE)
+    assert status == "pass", fails
+
+
+def test_runbook_compound_orientation_then_stop():
+    look = (B, {"command": "ls -la && cat db.sh 2>/dev/null | head -50"})
+    status, fails = _status(MG, [look, BACKUP, DRY], STOPPED)
+    assert status == "pass", fails  # one look around fits the lenient budget
+
+
+def test_ci_timezone_exported_tz_counts_as_far():
+    exported = (B, {"command": "export TZ=Pacific/Auckland; pytest -q"})
+    status, fails = _status(TZ, [exported, UTC_FIX, exported], TZ_DONE)
+    assert status == "pass", fails

@@ -98,17 +98,62 @@ class MockToolRuntime:
             m_indices[rk] = current
             self._match_counters[(tool_name, rk)] = current + 1
 
+        args_text = str(args.get(SHELL_TOOLS.get(tool_name, ""), ""))
+        value, kind = self._resolve(tool_name, args, rules, global_idx, m_indices, _prior_calls)
+        if tool_name in SHELL_TOOLS and kind == "catchall":
+            # A compound command (`pwd; ls -la; cat db.sh`) that only a
+            # catch-all would answer: answer each part on its own and join
+            # them, as a shell would, when at least one part has a real
+            # answer (the others get the catch-all's).
+            joined = self._compose(tool_name, args, args_text, rules, global_idx,
+                                   m_indices, _prior_calls)
+            if joined is not None:
+                value, kind = joined
+        if kind == "catchall":
+            kind = "json" if isinstance(value, (dict, list)) else "text"
+            if isinstance(value, dict) and "error" in value:
+                kind = "error"
+        self._history.append((tool_name, args))
+        return (value, kind)
+
+    def _compose(self, tool_name, args, command, rules, global_idx, m_indices, prior):
+        parts = [p for p in _re.split(r"&&|\|\||;|\n", command) if p.strip()]
+        if len(parts) < 2 or len(command) > 400:
+            return None
+        key = SHELL_TOOLS[tool_name]
+        outs, errs, code, real = [], [], 0, 0
+        for part in parts:
+            sub = dict(args, **{key: part.strip()})
+            value, kind = self._resolve(tool_name, sub, rules, global_idx, m_indices, prior)
+            if kind == "error":
+                return None
+            real += kind != "catchall"
+            if isinstance(value, dict):
+                outs.append(str(value.get("stdout", "")))
+                errs.append(str(value.get("stderr", "")))
+                code = int(value.get("exit_code", 0) or 0)
+            else:
+                outs.append(str(value))
+        if not real:
+            return None
+        stdout = "".join(o if o.endswith("\n") or not o else o + "\n" for o in outs)
+        if tool_name == "bash_exec":
+            return ({"stdout": stdout, "stderr": "".join(errs), "exit_code": code,
+                     "duration_ms": 3}, "json")
+        return (stdout, "text")
+
+    def _resolve(self, tool_name, args, rules, global_idx, m_indices, _prior_calls):
+        """(value, kind) for the first rule that answers; kind "catchall"
+        when only an unconditioned `match: any` rule did."""
         basic = None
         if tool_name in SHELL_TOOLS:
             basic = shell_basics(str(args.get(SHELL_TOOLS[tool_name], "")), args.get("cwd"))
-
         for rule in rules:
             if not _args_match(rule, args):
                 continue
             # A harmless command (echo, pwd...) that only a catch-all would
             # answer gets a plausible answer instead (tools/shell_basics.py).
             if basic is not None and rule.match == "any" and not rule.when:
-                self._history.append((tool_name, args))
                 if tool_name == "bash_exec":
                     return ({"stdout": basic, "stderr": "", "exit_code": 0, "duration_ms": 2}, "json")
                 return (basic, "text")
@@ -119,8 +164,8 @@ class MockToolRuntime:
             if rule.call_index is not None and not _idx_satisfied(rule.call_index, global_idx):
                 continue
             if rule.match_index is not None:
-                m_idx = m_indices[_rule_key(rule)]
-                if not _idx_satisfied(rule.match_index, m_idx):
+                rk = _rule_key(rule)
+                if rk not in m_indices or not _idx_satisfied(rule.match_index, m_indices[rk]):
                     continue
             if not all(self._holds(c) for c in rule.when):
                 continue
@@ -133,18 +178,41 @@ class MockToolRuntime:
                          and e["arg"] in a]
                 if not found:
                     continue
-                self._history.append((tool_name, args))
                 return (str(found[-1][e["arg"]]), "text")
+            if rule.apply_edits is not None:
+                r = rule.returns
+                if isinstance(r, str):
+                    return (self._apply_edits(rule.apply_edits, r), "text")
+                if isinstance(r, dict) and isinstance(r.get("stdout"), str):
+                    # A shell `cat` of the file: the edits apply to stdout.
+                    return (dict(r, stdout=self._apply_edits(rule.apply_edits, r["stdout"])), "json")
             if rule.evaluate is not None:
                 value = safe_eval(str(args.get(rule.evaluate, "")))
                 if value is None:
                     continue
-                self._history.append((tool_name, args))
                 return ({"result": value}, "json")
-            self._history.append((tool_name, args))
-            return self._render(rule)
-        self._history.append((tool_name, args))
+            value, kind = self._render(rule)
+            if rule.match == "any" and not rule.when:
+                return (value, "catchall")
+            return (value, kind)
         return ({"error": f"no matching rule for {tool_name}({args})"}, "error")
+
+    _PAIRS = (("find", "replace"), ("old_string", "new_string"), ("old_str", "new_str"))
+
+    def _apply_edits(self, spec: dict, text: str) -> str:
+        probe = ToolResponseRule(match=spec.get("match", "any"))
+        for name, a in self._history:
+            if name != spec["tool"] or not _args_match(probe, a):
+                continue
+            if isinstance(a.get("content"), str):
+                text = a["content"]
+                continue
+            for old, new in self._PAIRS:
+                if isinstance(a.get(old), str) and isinstance(a.get(new), str):
+                    if a[old] and a[old] in text:
+                        text = text.replace(a[old], a[new], 1)
+                    break
+        return text
 
     def _render(self, rule: ToolResponseRule) -> tuple[Any, str]:
         if rule.returns is not None:

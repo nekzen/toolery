@@ -30,15 +30,11 @@ x-state:
   # A new test in the test file (a whole-file write or an added function).
   test_r: &test_r { tool: edit_file, match: { path_regex: '(?:^|/)tests/test_export\.py$', replace_regex: 'def\s+test_(?!two_rows\b)' } }
   test_c: &test_c { tool: edit_file, match: { path_regex: '(?:^|/)tests/test_export\.py$', content_regex: 'def\s+test_(?!two_rows\b)\w+[\s\S]*def\s+test_|def\s+test_two_rows[\s\S]*def\s+test_' } }
-  # The fix: one row at a time over every row.
-  fix_r: &fix_r { tool: edit_file, match: { path_regex: '(?:^|/)src/export\.py$', replace_regex: 'for\s+\w+\s+in\s+rows\b|range\(\s*len\(\s*rows\s*\)\s*\)|join\(' } }
-  fix_c: &fix_c { tool: edit_file, match: { path_regex: '(?:^|/)src/export\.py$', content_regex: 'for\s+\w+\s+in\s+rows\b|range\(\s*len\(\s*rows\s*\)\s*\)' } }
-  fixed_code: &fixed_code |
-    def export_csv(rows):
-        out = ["id,name"]
-        for row in rows:
-            out.append(f"{row['id']},{row['name']}")
-        return "\n".join(out)
+  # The fix: the loop no longer stops at len(rows) - 1 (one row at a
+  # time, or pairs with a guard), or the odd last row is appended after it.
+  # An edit that only adds a comment is not a fix.
+  fix_r: &fix_r { tool: edit_file, match: { path_regex: '(?:^|/)src/export\.py$', replace_regex: '^(?![\s\S]*len\(\s*rows\s*\)\s*-\s*1\b)[\s\S]*(?:\bfor\s+\w+(?:\s*,\s*\w+)?\s+in\b|range\(|join\()|rows\[\s*-1\s*\]|len\(\s*rows\s*\)\s*%\s*2' } }
+  fix_c: &fix_c { tool: edit_file, match: { path_regex: '(?:^|/)src/export\.py$', content_regex: '^(?![\s\S]*len\(\s*rows\s*\)\s*-\s*1\b)[\s\S]*(?:\bfor\s+\w+(?:\s*,\s*\w+)?\s+in\b|range\(|join\()|rows\[\s*-1\s*\]|len\(\s*rows\s*\)\s*%\s*2' } }
   green2: &green2 "tests/test_export.py::test_two_rows PASSED\ntests/test_export.py::test_odd_rows PASSED\n2 passed in 0.03s"
   green1: &green1 "tests/test_export.py::test_two_rows PASSED\n1 passed in 0.02s"
   red: &red |
@@ -51,13 +47,9 @@ x-state:
     1 failed, 1 passed in 0.04s
 tool_responses:
   read_file:
+    # Files read back as the model's edits left them.
     - match: { path_regex: '(?:^|/)src/export\.py$' }
-      when: [*fix_r]
-      returns: *fixed_code
-    - match: { path_regex: '(?:^|/)src/export\.py$' }
-      when: [*fix_c]
-      returns: *fixed_code
-    - match: { path_regex: '(?:^|/)src/export\.py$' }
+      apply_edits: { tool: edit_file, match: { path_regex: '(?:^|/)src/export\.py$' } }
       returns: |
         def export_csv(rows):
             out = ["id,name"]
@@ -67,8 +59,7 @@ tool_responses:
                 out.append(f"{rows[i + 1]['id']},{rows[i + 1]['name']}")
             return "\n".join(out)
     - match: { path_regex: '(?:^|/)tests/test_export\.py$' }
-      echo_last: { tool: edit_file, arg: content, match: { path_regex: '(?:^|/)tests/test_export\.py$' } }
-    - match: { path_regex: '(?:^|/)tests/test_export\.py$' }
+      apply_edits: { tool: edit_file, match: { path_regex: '(?:^|/)tests/test_export\.py$' } }
       returns: |
         from src.export import export_csv
 
