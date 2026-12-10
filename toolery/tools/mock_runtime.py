@@ -192,6 +192,8 @@ class MockToolRuntime:
                     continue
                 return ({"result": value}, "json")
             value, kind = self._render(rule)
+            if rule.fill:
+                value = self._fill(rule.fill, value)
             if rule.match == "any" and not rule.when:
                 return (value, "catchall")
             return (value, kind)
@@ -199,10 +201,40 @@ class MockToolRuntime:
 
     _PAIRS = (("find", "replace"), ("old_string", "new_string"), ("old_str", "new_str"))
 
+    def _fill(self, spec: dict, value: Any) -> Any:
+        subs = {}
+        for name, f in spec.items():
+            probe = ToolResponseRule(match=f.get("match", "any"))
+            found = f.get("default", name)
+            for tool, a in reversed(self._history):
+                if tool != f["tool"] or not _args_match(probe, a):
+                    continue
+                names = f["arg"] if isinstance(f["arg"], list) else [f["arg"]]
+                m = _re.search(f["regex"], "\n".join(str(a.get(n, "")) for n in names))
+                if m:
+                    found = m.group(1)
+                    break
+            subs["{{" + name + "}}"] = found
+
+        def sub(v: Any) -> Any:
+            if isinstance(v, str):
+                for k, r in subs.items():
+                    v = v.replace(k, r)
+            return v
+        if isinstance(value, dict):
+            return {k: sub(v) for k, v in value.items()}
+        return sub(value)
+
     def _apply_edits(self, spec: dict, text: str) -> str:
         probe = ToolResponseRule(match=spec.get("match", "any"))
         for name, a in self._history:
             if name != spec["tool"] or not _args_match(probe, a):
+                continue
+            if isinstance(a.get("content"), str) and isinstance(a.get("find"), str) \
+                    and "replace" not in a:
+                # find + content: the content is the replacement snippet.
+                if a["find"] and a["find"] in text:
+                    text = text.replace(a["find"], a["content"], 1)
                 continue
             if isinstance(a.get("content"), str):
                 text = a["content"]

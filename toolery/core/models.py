@@ -99,9 +99,17 @@ class ToolResponseRule(BaseModel):
     # matching `match` on this rule's `returns` (the file as it was): a
     # `content` argument replaces the text, a find/replace pair
     # (find/replace, old_string/new_string or old_str/new_str) replaces its
-    # first occurrence. The file reads back as the model's edits left it.
+    # first occurrence (find + content, with no replace: the content is the
+    # replacement). The file reads back as the model's edits left it.
     # With a shell result ({stdout: ...}), the edits apply to stdout.
     apply_edits: dict | None = None
+    # Names taken from the model's own calls: {placeholder: {tool, arg,
+    # regex, match, default}} puts group 1 of `regex`, searched in `arg` (a
+    # name or a list of names) of
+    # the most recent matching call where it is found, in place of
+    # {{placeholder}} in `returns` (a string, or a dict's string values):
+    # the test run names the test the model wrote.
+    fill: dict | None = None
     # A working calculator: evaluate the `arg` argument as arithmetic
     # (+ - * / // % **, parentheses, sqrt, log, exp, sin, cos, tan, pi, e)
     # and return {"result": value}; the rule is skipped when it does not

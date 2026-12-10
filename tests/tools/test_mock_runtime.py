@@ -268,3 +268,27 @@ def test_apply_edits_replays_find_replace_and_content():
     assert read() == "x = 1\ny = 3\n"
     rt.respond("edit_file", {"path": "a.py", "content": "z = 0\n"})
     assert read() == "z = 0\n"
+
+
+def test_apply_edits_find_with_content_is_a_snippet():
+    rt = MockToolRuntime(_scenario({
+        "read_file": [ToolResponseRule(match={"path": "a.py"},
+                                       apply_edits={"tool": "edit_file", "match": {"path": "a.py"}},
+                                       returns="x = 1\ny = 2\n")],
+        "edit_file": [ToolResponseRule(match="any", returns={"ok": True})],
+    }))
+    rt.respond("edit_file", {"path": "a.py", "find": "y = 2", "content": "y = 3\nz = 4"})
+    assert rt.respond("read_file", {"path": "a.py"})[0] == "x = 1\ny = 3\nz = 4\n"
+
+
+def test_fill_names_what_the_model_wrote():
+    rt = MockToolRuntime(_scenario({
+        "edit_file": [ToolResponseRule(match="any", returns={"ok": True})],
+        "run_tests": [ToolResponseRule(
+            match="any", returns="t.py::{{name}} FAILED",
+            fill={"name": {"tool": "edit_file", "arg": ["replace", "content"],
+                           "regex": r"def\s+(test_(?!old\b)\w+)", "default": "test_new"}})],
+    }))
+    assert rt.respond("run_tests", {})[0] == "t.py::test_new FAILED"
+    rt.respond("edit_file", {"path": "t.py", "content": "def test_old():\n    pass\n\ndef test_three():\n    pass\n"})
+    assert rt.respond("run_tests", {})[0] == "t.py::test_three FAILED"

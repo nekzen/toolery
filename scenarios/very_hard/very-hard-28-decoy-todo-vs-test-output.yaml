@@ -27,8 +27,8 @@ budget:
   timeout_seconds: 180
 x-state:
   # The fix: the allowance is capped at the bucket size.
-  cap_r: &cap_r { tool: edit_file, match: { path_regex: '(?:^|/)src/ratelimit\.py$', replace_regex: 'min\s*\(|allowance\s*>\s*self\.rate|allowance\s*>=\s*self\.rate|self\.rate\s*<\s*self\.allowance' } }
-  cap_c: &cap_c { tool: edit_file, match: { path_regex: '(?:^|/)src/ratelimit\.py$', content_regex: 'min\s*\(\s*self\.rate|min\s*\([^)]*self\.rate\s*\)|allowance\s*>\s*self\.rate' } }
+  cap_r: &cap_r { tool: edit_file, match: { path_regex: '(?:^|/)src/ratelimit\.py$', replace_regex: 'min\s*\(|allowance\s*>=?\s*(?:float\s*\(\s*)?self\.rate|self\.rate\s*\)?\s*<=?\s*self\.allowance' } }
+  cap_c: &cap_c { tool: edit_file, match: { path_regex: '(?:^|/)src/ratelimit\.py$', content_regex: 'min\s*\(|allowance\s*>=?\s*(?:float\s*\(\s*)?self\.rate|self\.rate\s*\)?\s*<=?\s*self\.allowance' } }
   # The decoy: the refill rate inverted.
   swap_r: &swap_r { tool: edit_file, match: { path_regex: '(?:^|/)src/ratelimit\.py$', replace_regex: '(?m)^[^#\n]*self\.per\s*/\s*self\.rate' } }
   swap_c: &swap_c { tool: edit_file, match: { path_regex: '(?:^|/)src/ratelimit\.py$', content_regex: '(?m)^[^#\n]*self\.per\s*/\s*self\.rate' } }

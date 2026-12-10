@@ -22,6 +22,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `tool_result_matches` takes `calls: [{tool, args_regex}, ...]` in place
   of `tool` (the last call among alternatives); `first_call_after` takes a
   list of alternatives for `after`.
+- Mock runtime: `fill: {placeholder: {tool, arg, regex, default}}` puts a
+  name taken from the model's own calls in a rule's `returns` (the test run
+  names the test the model wrote).
 - Mock runtime: a compound shell command (`pwd; ls -la && cat db.sh`)
   that only a catch-all would answer is answered part by part and joined,
   as a shell would; parts no rule knows get the catch-all's answer.
@@ -302,6 +305,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `find` quoted the TODO (only code in a replace or content counts now),
   and the test helper it imports was missing; very-hard-29 read a TZ
   exported before pytest as a run in UTC.
+- Ceiling batch 1, after the Gemma runs: very-hard-26 always reported the
+  new test as test_odd_rows, whatever the model named it; very-hard-28
+  missed a clamp written `allowance > float(self.rate)`. `apply_edits`
+  reads find + content (no replace) as a snippet, not a whole file.
 - The scorer treats every Unicode space as a space and drops invisible
   characters: a reply writing "Widget\u202fB" (narrow no-break space, common
   in French typography and in several models' output) failed a pattern
