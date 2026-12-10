@@ -65,3 +65,10 @@ def test_summary_without_sets_has_no_floor_section():
     md = render_summary(run_id="r", model="m", adapters=["raw"], trials=1, duration_s=1.0,
                         results=[_result()], perf_rows=[], set_meta={"easy-01-x": {"set": None}})
     assert "Floor" not in md and "Ranking profile" not in md
+
+
+def test_summary_omits_an_empty_floor():
+    meta = {"easy-01-x": {"set": "ranking", "category": "coding", "dims": ["overall"]}}
+    md = render_summary(run_id="r", model="m", adapters=["raw"], trials=1, duration_s=1.0,
+                        results=[_result()], perf_rows=[], set_meta=meta)
+    assert "Floor" not in md and "Ranking profile (raw)" in md

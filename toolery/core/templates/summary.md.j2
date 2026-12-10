@@ -15,6 +15,7 @@
 
 Overall is the plain mean of every trial, kept for reference: it is not a verdict.
 {% for a, st in sets.items() %}
+{% if st.floor_n %}
 
 ## Floor ({{ a }}): {{ st.floor_held }}/{{ st.floor_n }} held
 
@@ -26,6 +27,8 @@ What any usable model must hold, in every trial.
 {% else %}
 Every floor scenario held.
 {% endif %}
+{% endif %}
+{% if st.by_category %}
 
 ## Ranking profile ({{ a }})
 
@@ -43,6 +46,7 @@ What tells usable models apart. Read row by row: there is no weighting and no gl
 {% for d, sc, n in st.by_dimension -%}
 | {{ d }} | {{ sc }} | {{ n }} |
 {% endfor %}
+{% endif %}
 {% endif %}
 {% endfor %}
 

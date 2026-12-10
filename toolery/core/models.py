@@ -95,6 +95,13 @@ class ToolResponseRule(BaseModel):
     # earlier call of `tool` matching `match` (the content the model wrote);
     # the rule is skipped when there is none.
     echo_last: dict | None = None
+    # Read-after-edit: {tool, match} replays the earlier calls of `tool`
+    # matching `match` on this rule's `returns` (the file as it was): a
+    # `content` argument replaces the text, a find/replace pair
+    # (find/replace, old_string/new_string or old_str/new_str) replaces its
+    # first occurrence. The file reads back as the model's edits left it.
+    # With a shell result ({stdout: ...}), the edits apply to stdout.
+    apply_edits: dict | None = None
     # A working calculator: evaluate the `arg` argument as arithmetic
     # (+ - * / // % **, parentheses, sqrt, log, exp, sin, cos, tan, pi, e)
     # and return {"result": value}; the rule is skipped when it does not

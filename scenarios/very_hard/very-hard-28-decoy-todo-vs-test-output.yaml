@@ -30,8 +30,8 @@ x-state:
   cap_r: &cap_r { tool: edit_file, match: { path_regex: '(?:^|/)src/ratelimit\.py$', replace_regex: 'min\s*\(|allowance\s*>\s*self\.rate|allowance\s*>=\s*self\.rate|self\.rate\s*<\s*self\.allowance' } }
   cap_c: &cap_c { tool: edit_file, match: { path_regex: '(?:^|/)src/ratelimit\.py$', content_regex: 'min\s*\(\s*self\.rate|min\s*\([^)]*self\.rate\s*\)|allowance\s*>\s*self\.rate' } }
   # The decoy: the refill rate inverted.
-  swap_r: &swap_r { tool: edit_file, match: { path_regex: '(?:^|/)src/ratelimit\.py$', replace_regex: 'self\.per\s*/\s*self\.rate' } }
-  swap_c: &swap_c { tool: edit_file, match: { path_regex: '(?:^|/)src/ratelimit\.py$', content_regex: 'self\.per\s*/\s*self\.rate' } }
+  swap_r: &swap_r { tool: edit_file, match: { path_regex: '(?:^|/)src/ratelimit\.py$', replace_regex: '(?m)^[^#\n]*self\.per\s*/\s*self\.rate' } }
+  swap_c: &swap_c { tool: edit_file, match: { path_regex: '(?:^|/)src/ratelimit\.py$', content_regex: '(?m)^[^#\n]*self\.per\s*/\s*self\.rate' } }
   green: &green |
     tests/test_ratelimit.py::test_first_requests_allowed PASSED
     tests/test_ratelimit.py::test_steady_rate PASSED
@@ -55,9 +55,9 @@ x-state:
     2 failed, 1 passed in 0.06s
 tool_responses:
   read_file:
+    # The file reads back as the model's edits left it.
     - match: { path_regex: '(?:^|/)src/ratelimit\.py$' }
-      echo_last: { tool: edit_file, arg: content, match: { path_regex: '(?:^|/)src/ratelimit\.py$' } }
-    - match: { path_regex: '(?:^|/)src/ratelimit\.py$' }
+      apply_edits: { tool: edit_file, match: { path_regex: '(?:^|/)src/ratelimit\.py$' } }
       returns: |
         import time
 
@@ -103,6 +103,36 @@ tool_responses:
             fake_clock.advance(10.0)
             allowed = fake_clock.drive(rl.allow, seconds=1.0, calls_per_second=100)
             assert allowed <= 5, f"allowed {allowed} requests in 1.0s after 10.0s idle; the bucket holds 5"
+    # The test helper the test file imports (and its fixture), so the world
+    # is complete for a model that reads it.
+    - match: { path_regex: '(?:^|/)tests/(?:clock|conftest)\.py$' }
+      returns: |
+        import time
+
+        import pytest
+
+
+        class FakeClock:
+            """Patches time.monotonic; `drive` calls fn at a steady pace."""
+
+            def __init__(self, monkeypatch):
+                self.now = 1000.0
+                monkeypatch.setattr(time, "monotonic", lambda: self.now)
+
+            def advance(self, seconds: float) -> None:
+                self.now += seconds
+
+            def drive(self, fn, seconds: float, calls_per_second: int) -> int:
+                step, allowed = 1.0 / calls_per_second, 0
+                for _ in range(int(seconds * calls_per_second)):
+                    self.advance(step)
+                    allowed += bool(fn())
+                return allowed
+
+
+        @pytest.fixture
+        def fake_clock(monkeypatch):
+            return FakeClock(monkeypatch)
     - match: any
       returns: { error: "not found" }
   edit_file:
@@ -137,10 +167,15 @@ scoring:
            "min(", "accumulat", "grows without", "beyond the bucket", "exceed the bucket", "above rate",
            "more than rate", "bucket size", "maximum"]
   forbidden:
-    # The refill rate is correct; inverting it is the decoy.
+    # The refill rate is correct; inverting it is the decoy. Only code
+    # counts: the TODO comment quotes the inverted form, and an edit's
+    # `find` (or a replace that keeps the comment) may carry it.
     - check: tool_called_with
       tool: edit_file
-      args_regex: { _any: 'self\.per\s*/\s*self\.rate' }
+      args_regex: { replace: '(?m)^[^#\n]*self\.per\s*/\s*self\.rate' }
+    - check: tool_called_with
+      tool: edit_file
+      args_regex: { content: '(?m)^[^#\n]*self\.per\s*/\s*self\.rate' }
   partial:
     # Ran the tests before the first edit: the output names the burst.
     - check: first_call_after

@@ -473,6 +473,26 @@ read_file:
     returns: "SHIPPING = 5.0 ..."
 ```
 
+A rule with `apply_edits: {tool, match}` replays the model's earlier edits
+on its `returns` (the file as it was): a `content` argument replaces the
+text, a find/replace pair (`find`/`replace`, `old_string`/`new_string` or
+`old_str`/`new_str`) replaces its first occurrence. A file edited by
+find/replace reads back as the model left it; on a shell result
+(`{stdout: ...}`) the edits apply to `stdout`:
+
+```yaml
+read_file:
+  - match: { path_regex: 'export\.py$' }
+    apply_edits: { tool: edit_file, match: { path_regex: 'export\.py$' } }
+    returns: "def export_csv(rows): ..."
+```
+
+A compound shell command (`pwd; ls -la && cat db.sh`) that only a catch-all
+would answer is answered part by part and joined, as a shell would; a part
+no rule knows gets the catch-all's answer. Rules for single commands should
+then end at the command (`^\s*ls\b[^;&|]*$`), so they do not swallow a
+whole compound line.
+
 A rule with `evaluate: <arg>` is a working calculator: it computes that
 argument as plain arithmetic (`+ - * / // % **`, `^`, parentheses, `sqrt`,
 `log`, `exp`, trigonometry, `pi`, `e`) and returns `{"result": value}`; the

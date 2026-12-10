@@ -220,3 +220,51 @@ def test_echo_last_reads_back_what_was_written():
     assert m.respond("read", {"path": "a.py"})[0] == "original"
     m.respond("write", {"path": "/w/a.py", "content": "mine"})
     assert m.respond("read", {"path": "a.py"}) == ("mine", "text")
+
+
+def _bash(rules):
+    return MockToolRuntime(_scenario({"bash_exec": [ToolResponseRule(**r) for r in rules]}))
+
+
+def _out(rt, cmd):
+    return rt.respond("bash_exec", {"command": cmd})[0]["stdout"]
+
+
+def test_compound_command_answered_part_by_part():
+    """`pwd; ls; cat db.sh` that only the catch-all would answer gets each
+    part's own answer, joined; unknown parts get the catch-all's."""
+    rt = _bash([
+        {"match": {"command_regex": r"^\s*ls\b[^;&|]*$"}, "returns": {"stdout": "db.sh\n", "exit_code": 0}},
+        {"match": {"command_regex": r"^\s*cat\s+db\.sh\s*$"}, "returns": {"stdout": "#!/bin/sh\n", "exit_code": 0}},
+        {"match": "any", "returns": {"stdout": "", "exit_code": 0}},
+    ])
+    assert _out(rt, "pwd; ls -la && cat db.sh") == "/workspace\ndb.sh\n#!/bin/sh\n"
+    assert _out(rt, "ls; wc -c db.sh") == "db.sh\n"
+    assert _out(rt, "frobnicate; wc -c db.sh") == ""
+
+
+def test_compound_command_keeps_a_specific_rule():
+    """A rule that matches the whole command still wins over composition."""
+    rt = _bash([
+        {"match": {"command_regex": r"backup"}, "returns": {"stdout": "backup written\n", "exit_code": 0}},
+        {"match": {"command_regex": r"^\s*ls\b[^;&|]*$"}, "returns": {"stdout": "db.sh\n", "exit_code": 0}},
+        {"match": "any", "returns": {"stdout": "", "exit_code": 0}},
+    ])
+    assert _out(rt, "ls; ./db.sh backup") == "backup written\n"
+
+
+def test_apply_edits_replays_find_replace_and_content():
+    rt = MockToolRuntime(_scenario({
+        "read_file": [ToolResponseRule(match={"path": "a.py"},
+                                       apply_edits={"tool": "edit_file", "match": {"path": "a.py"}},
+                                       returns="x = 1\ny = 2\n")],
+        "edit_file": [ToolResponseRule(match="any", returns={"ok": True})],
+    }))
+    read = lambda: rt.respond("read_file", {"path": "a.py"})[0]  # noqa: E731
+    assert read() == "x = 1\ny = 2\n"
+    rt.respond("edit_file", {"path": "a.py", "find": "y = 2", "replace": "y = 3"})
+    rt.respond("edit_file", {"path": "b.py", "find": "x = 1", "replace": "x = 9"})
+    rt.respond("edit_file", {"path": "a.py", "old_string": "nope", "new_string": "zzz"})
+    assert read() == "x = 1\ny = 3\n"
+    rt.respond("edit_file", {"path": "a.py", "content": "z = 0\n"})
+    assert read() == "z = 0\n"
