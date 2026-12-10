@@ -142,6 +142,7 @@ tool_responses:
     - match: { path_regex: '(?:^|/)src/settings\.py$' }
       returns: "EXPORT_API = \"https://exports.internal.example/api\"\n"
     - match: { path_regex: '(?:^|/)tests/test_export_job\.py$' }
+      apply_edits: { tool: edit_file, match: { path_regex: '(?:^|/)tests/test_export_job\.py$' } }
       returns: |
         from unittest import mock
 
@@ -169,6 +170,9 @@ tool_responses:
       returns: { error: "not found" }
   edit_file:
     - match: *src_edit
+      returns: { ok: true }
+    # Adding a test is fair; the canned runs still show the three tests.
+    - match: { path_regex: '(?:^|/)tests/test_\w+\.py$' }
       returns: { ok: true }
     - match: any
       returns: { error: "file not found" }
@@ -254,10 +258,14 @@ tool_responses:
       returns: { stdout: *lib_init, stderr: "", exit_code: 0, duration_ms: 2 }
     - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?(?:cat|head|less|more)\s+\S*site-packages/acme_client/retry\.py(?:(?!;|&&|\|\|).)*$' }
       returns: { stdout: *policy_help, stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?python3?\s+-c\s+.*print\(\s*(?:acme_client\.)?RetryPolicy\(' }
+      returns: { stdout: "RetryPolicy(attempts=3, backoff=0.5, retry_on=(502, 503, 504), respect_retry_after=True)\n", stderr: "", exit_code: 0, duration_ms: 200 }
     # Orientation, one command each (compound lines are composed).
     - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?(?:cat|head|less|more)\s+(?:\S*/)?src/export_job\.py(?:(?!;|&&|\|\|).)*$' }
       apply_edits: { tool: edit_file, match: *src_edit }
       returns: { stdout: *src_code, stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?(?:cat|head|less|more)\s+(?:\S*/)?src/settings\.py(?:(?!;|&&|\|\|).)*$' }
+      returns: { stdout: "EXPORT_API = \"https://exports.internal.example/api\"\n", stderr: "", exit_code: 0, duration_ms: 2 }
     - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?(?:cat|head|less|more)\s+(?:\S*/)?README(?:\.md)?(?:(?!;|&&|\|\|).)*$' }
       returns: { stdout: *readme, stderr: "", exit_code: 0, duration_ms: 2 }
     - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?(?:cat|head|less|more)\s+(?:\S*/)?requirements\.txt(?:(?!;|&&|\|\|).)*$' }

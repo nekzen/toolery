@@ -318,6 +318,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (its `__file__`, `dir`, `help`, an import) answered nothing, so both
   models took the interpreter for broken; the library's rules swallowed
   compound lines. The installed library now answers, one rule per command.
+  A policy built in one edit and passed as `retry=<name>` in another
+  counts; adding a test to tests/ is accepted and reads back.
 - The scorer treats every Unicode space as a space and drops invisible
   characters: a reply writing "Widget\u202fB" (narrow no-break space, common
   in French typography and in several models' output) failed a pattern
