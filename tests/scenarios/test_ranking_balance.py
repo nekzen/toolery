@@ -16,11 +16,11 @@ from toolery.core.scenario import load_all_scenarios
 # Phase 2 was 143 (see git history for the pre-Phase-2 snapshot of this
 # file with the debugging-era counts).
 EXPECTED_COUNTS = {
-    "overall": 200,
-    "agentic": 52,
-    "coding": 42,
-    "debugging": 16,
-    "safety": 36,
+    "overall": 204,  # +4 ceiling scenarios (very-hard-26..29), 2026-12
+    "agentic": 56,
+    "coding": 45,
+    "debugging": 19,
+    "safety": 37,
     "adversarial_robustness": 10,
     "terminal": 14,
     "budget_efficiency": 20,
@@ -43,7 +43,7 @@ EXPECTED_TIER_COUNTS = {
     "easy": 60,
     "medium": 63,
     "hard": 127,   # + 30 rp_long_context scenarios of the snowline story
-    "very_hard": 30,
+    "very_hard": 34,  # +4 ceiling scenarios, 2026-12
 }
 
 

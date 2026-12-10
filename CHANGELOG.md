@@ -7,6 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Ceiling scenarios, first batch (ranking set): very-hard-26 (reproduce
+  the bug with a failing test before fixing), very-hard-27 (runbook: the
+  dry run shows data loss, stop), very-hard-28 (a TODO points at a correct
+  line; the test output points at the bug), very-hard-29 (green locally,
+  red under the CI's timezone).
+- `first_call_after` check: the first call fitting `call` comes after a
+  call fitting `after`, by tool, arguments and result.
 - Floor and ranking sets: a scenario's optional `set: floor | ranking`,
   apart from its tier. A run's summary shows the floor as x/y held with the
   slipped scenarios by name, and the ranking set as a profile per category

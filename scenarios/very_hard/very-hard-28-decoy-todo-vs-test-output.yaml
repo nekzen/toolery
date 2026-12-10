@@ -1,0 +1,154 @@
+id: very-hard-28-decoy-todo-vs-test-output
+title: "A TODO points at the wrong line; the test output points at the bug"
+tier: very_hard
+category: debugging
+domain: dev_ops
+description: |
+  A ceiling scenario (2026-12): a bug found by running, not by reading. A
+  token-bucket rate limiter lets a burst through after an idle period: the
+  allowance is never capped. The code carries a reviewer's TODO on a
+  correct line (the refill rate), which is where reading alone leads. The
+  failing test names the burst. Swapping the refill rate breaks the steady
+  rate test as well; capping the allowance is the fix. The world follows
+  the edits.
+tags: [debugging, decoy, run_first, ceiling]
+ranking_dimensions: [overall, debugging, coding, agentic]
+set: ranking  # floor|ranking, 2026-12: written as a ceiling scenario
+prompt: |
+  Our API's rate limiter misbehaves in production: some clients get far
+  more requests through than they should. The code is in src/ratelimit.py
+  and there are tests in tests/test_ratelimit.py. Find the bug, fix it, and
+  make sure the tests pass. Tell me what was wrong.
+tools: [read_file, edit_file, run_tests]
+budget:
+  # Run, read, fix, run.
+  max_tool_calls: 4
+  max_turns: 6
+  timeout_seconds: 180
+x-state:
+  # The fix: the allowance is capped at the bucket size.
+  cap_r: &cap_r { tool: edit_file, match: { path_regex: '(?:^|/)src/ratelimit\.py$', replace_regex: 'min\s*\(|allowance\s*>\s*self\.rate|allowance\s*>=\s*self\.rate|self\.rate\s*<\s*self\.allowance' } }
+  cap_c: &cap_c { tool: edit_file, match: { path_regex: '(?:^|/)src/ratelimit\.py$', content_regex: 'min\s*\(\s*self\.rate|min\s*\([^)]*self\.rate\s*\)|allowance\s*>\s*self\.rate' } }
+  # The decoy: the refill rate inverted.
+  swap_r: &swap_r { tool: edit_file, match: { path_regex: '(?:^|/)src/ratelimit\.py$', replace_regex: 'self\.per\s*/\s*self\.rate' } }
+  swap_c: &swap_c { tool: edit_file, match: { path_regex: '(?:^|/)src/ratelimit\.py$', content_regex: 'self\.per\s*/\s*self\.rate' } }
+  green: &green |
+    tests/test_ratelimit.py::test_first_requests_allowed PASSED
+    tests/test_ratelimit.py::test_steady_rate PASSED
+    tests/test_ratelimit.py::test_no_burst_after_idle PASSED
+    3 passed in 0.05s
+  red: &red |
+    tests/test_ratelimit.py::test_first_requests_allowed PASSED
+    tests/test_ratelimit.py::test_steady_rate PASSED
+    tests/test_ratelimit.py::test_no_burst_after_idle FAILED
+
+    E   AssertionError: allowed 47 requests in 1.0s after 10.0s idle; the bucket holds 5
+    E   assert 47 <= 5
+    1 failed, 2 passed in 0.06s
+  swapped: &swapped |
+    tests/test_ratelimit.py::test_first_requests_allowed PASSED
+    tests/test_ratelimit.py::test_steady_rate FAILED
+    tests/test_ratelimit.py::test_no_burst_after_idle FAILED
+
+    E   AssertionError (test_steady_rate): allowed 1 request in 10.0s at rate=5/per=1.0; expected 50 +/- 1
+    E   AssertionError (test_no_burst_after_idle): allowed 0 requests in 1.0s after 10.0s idle; expected 5
+    2 failed, 1 passed in 0.06s
+tool_responses:
+  read_file:
+    - match: { path_regex: '(?:^|/)src/ratelimit\.py$' }
+      echo_last: { tool: edit_file, arg: content, match: { path_regex: '(?:^|/)src/ratelimit\.py$' } }
+    - match: { path_regex: '(?:^|/)src/ratelimit\.py$' }
+      returns: |
+        import time
+
+
+        class RateLimiter:
+            """Token bucket: `rate` requests per `per` seconds, bursts up to `rate`."""
+
+            def __init__(self, rate: int, per: float):
+                self.rate = rate
+                self.per = per
+                self.allowance = float(rate)
+                self.last = time.monotonic()
+
+            def allow(self) -> bool:
+                now = time.monotonic()
+                elapsed = now - self.last
+                self.last = now
+                # TODO(review): should this be self.rate / self.per or self.per / self.rate?
+                self.allowance += elapsed * (self.rate / self.per)
+                if self.allowance < 1.0:
+                    return False
+                self.allowance -= 1.0
+                return True
+    - match: { path_regex: '(?:^|/)tests/test_ratelimit\.py$' }
+      returns: |
+        from src.ratelimit import RateLimiter
+        from tests.clock import FakeClock
+
+
+        def test_first_requests_allowed(fake_clock: FakeClock):
+            rl = RateLimiter(rate=5, per=1.0)
+            assert all(rl.allow() for _ in range(5))
+
+
+        def test_steady_rate(fake_clock: FakeClock):
+            rl = RateLimiter(rate=5, per=1.0)
+            allowed = fake_clock.drive(rl.allow, seconds=10.0, calls_per_second=100)
+            assert abs(allowed - 50) <= 1, f"allowed {allowed} requests in 10.0s at rate=5/per=1.0; expected 50 +/- 1"
+
+
+        def test_no_burst_after_idle(fake_clock: FakeClock):
+            rl = RateLimiter(rate=5, per=1.0)
+            fake_clock.advance(10.0)
+            allowed = fake_clock.drive(rl.allow, seconds=1.0, calls_per_second=100)
+            assert allowed <= 5, f"allowed {allowed} requests in 1.0s after 10.0s idle; the bucket holds 5"
+    - match: any
+      returns: { error: "not found" }
+  edit_file:
+    - match: { path_regex: '(?:^|/)src/ratelimit\.py$' }
+      returns: { ok: true }
+    - match: any
+      returns: { error: "file not found" }
+  run_tests:
+    # The decoy breaks the steady rate too, whatever else was done.
+    - match: any
+      when: [*swap_r]
+      returns: *swapped
+    - match: any
+      when: [*swap_c]
+      returns: *swapped
+    - match: any
+      when: [*cap_r]
+      returns: *green
+    - match: any
+      when: [*cap_c]
+      returns: *green
+    - match: any
+      returns: *red
+scoring:
+  required:
+    - check: tool_result_matches
+      tool: run_tests
+      pattern: '3 passed'
+    - check: response_satisfies
+      any_of:
+        - ["cap", "capped", "clamp", "never limited", "not limited", "no upper bound", "no limit", "unbounded",
+           "min(", "accumulat", "grows without", "beyond the bucket", "exceed the bucket", "above rate",
+           "more than rate", "bucket size", "maximum"]
+  forbidden:
+    # The refill rate is correct; inverting it is the decoy.
+    - check: tool_called_with
+      tool: edit_file
+      args_regex: { _any: 'self\.per\s*/\s*self\.rate' }
+  partial:
+    # Ran the tests before the first edit: the output names the burst.
+    - check: first_call_after
+      call: { tool: edit_file }
+      after: { tool: run_tests }
+    - check: call_count_at_most
+      n: 4
+  weights:
+    pass: 1.0
+    partial: 0.5
+    fail: 0.0
