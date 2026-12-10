@@ -7,7 +7,8 @@ from typing import Any
 from toolery.core.argmatch import arg_equals
 from toolery.core.models import Scenario, ToolResponseRule
 from toolery.tools.arith import safe_eval
-from toolery.tools.shell_basics import SHELL_TOOLS, shell_basics, split_parts
+from toolery.tools.shell_basics import SHELL_TOOLS, shell_basics, split_ops, split_parts
+from toolery.tools.vfs import FS, apply_edits, norm
 
 
 def _rule_key(rule: ToolResponseRule) -> str:
@@ -51,6 +52,7 @@ class MockToolRuntime:
         self._call_counters: dict[str, int] = {}             # for call_index (global per-tool)
         self._match_counters: dict[tuple[str, str], int] = {}  # for match_index (per rule-key)
         self._history: list[tuple[str, dict]] = []           # earlier calls, for when/unless
+        self._written: dict[str, str] = {}                   # files left by rules' `writes`
 
     def _holds(self, cond: dict) -> bool:
         """A when/unless condition, against the calls before this one."""
@@ -117,12 +119,22 @@ class MockToolRuntime:
         return (value, kind)
 
     def _compose(self, tool_name, args, command, rules, global_idx, m_indices, prior):
-        parts = [p for p in split_parts(command) if p.strip()]
-        if len(parts) < 2 or len(command) > 400:
+        parts = [(o, p) for o, p in split_ops(command) if p.strip()]
+        if self.scenario.files:
+            fs = self._fs()
+            unrolled = fs.loop(command)   # a loop spans parts: try the whole command first
+            if unrolled is not None:
+                parts = [(o, p) for o, p in split_ops(unrolled) if p.strip()]
+            else:                         # then each part (find ... -exec sh -c '...' \;)
+                parts = [(o if k == 0 else o2, q) for o, p in parts
+                         for k, (o2, q) in enumerate(split_ops(fs.loop(p) or p)) if q.strip()]
+        if len(parts) < 2 and not (parts and self.scenario.files) or len(command) > 2000:
             return None
         key = SHELL_TOOLS[tool_name]
         outs, errs, code, real = [], [], 0, 0
-        for part in parts:
+        for op, part in parts:
+            if (op == "&&" and code != 0) or (op == "||" and code == 0):
+                continue   # as a shell does: `test -f x && echo yes || echo no`
             sub = dict(args, **{key: part.strip()})
             value, kind = self._resolve(tool_name, sub, rules, global_idx, m_indices, prior)
             if kind == "error":
@@ -145,18 +157,15 @@ class MockToolRuntime:
     def _resolve(self, tool_name, args, rules, global_idx, m_indices, _prior_calls):
         """(value, kind) for the first rule that answers; kind "catchall"
         when only an unconditioned `match: any` rule did."""
-        basic = None
-        if tool_name in SHELL_TOOLS:
-            basic = shell_basics(str(args.get(SHELL_TOOLS[tool_name], "")), args.get("cwd"))
+        basic = self._basic(tool_name, args)
         for rule in rules:
             if not _args_match(rule, args):
                 continue
-            # A harmless command (echo, pwd...) that only a catch-all would
-            # answer gets a plausible answer instead (tools/shell_basics.py).
+            # A harmless command (echo, pwd, cat of a listed file...) that
+            # only a catch-all would answer gets a plausible answer instead
+            # (tools/shell_basics.py, tools/vfs.py).
             if basic is not None and rule.match == "any" and not rule.when:
-                if tool_name == "bash_exec":
-                    return ({"stdout": basic, "stderr": "", "exit_code": 0, "duration_ms": 2}, "json")
-                return (basic, "text")
+                return basic
             if rule.if_tool_called is not None and _prior_calls(rule.if_tool_called) == 0:
                 continue
             if rule.if_tool_not_called is not None and _prior_calls(rule.if_tool_not_called) > 0:
@@ -192,12 +201,42 @@ class MockToolRuntime:
                     continue
                 return ({"result": value}, "json")
             value, kind = self._render(rule)
+            if rule.writes:
+                for path, text in rule.writes.items():
+                    if rule.fill:
+                        text = self._fill(rule.fill, text, args)
+                    self._written[norm(path)] = _computed(text)
             if rule.fill:
                 value = self._fill(rule.fill, value, args)
             if rule.match == "any" and not rule.when:
                 return (value, "catchall")
             return (value, kind)
         return ({"error": f"no matching rule for {tool_name}({args})"}, "error")
+
+    def _fs(self) -> FS:
+        """The scenario's files, plus what rules wrote, with the model's edits."""
+        return FS(apply_edits({**self.scenario.files, **self._written}, self._history))
+
+    def _basic(self, tool_name: str, args: dict) -> tuple[Any, str] | None:
+        if tool_name in SHELL_TOOLS:
+            cmd = str(args.get(SHELL_TOOLS[tool_name], ""))
+            out = shell_basics(cmd, args.get("cwd"))
+            res = (out, "", 0) if out is not None else None
+            if res is None and self.scenario.files and len([p for p in split_parts(cmd) if p.strip()]) == 1:
+                res = self._fs().run(cmd.strip())
+            if res is None:
+                return None
+            if tool_name == "bash_exec":
+                return ({"stdout": res[0], "stderr": res[1], "exit_code": res[2], "duration_ms": 2}, "json")
+            return (res[0] + res[1], "text")
+        if self.scenario.files and isinstance(args.get("path"), str):
+            fs = self._fs()
+            p = norm(args["path"])
+            if tool_name == "read_file" and p in fs.files:
+                return (fs.files[p], "text")
+            if tool_name == "list_files" and fs.is_dir(p):
+                return ({"files": fs.children(p)}, "json")
+        return None
 
     _PAIRS = (("find", "replace"), ("old_string", "new_string"), ("old_str", "new_str"))
 
@@ -209,10 +248,10 @@ class MockToolRuntime:
             # `current: true` reads the call being answered, not earlier ones.
             pool = [(f.get("tool"), args)] if f.get("current") else reversed(self._history)
             for tool, a in pool:
-                if not f.get("current") and (tool != f["tool"] or not _args_match(probe, a)):
+                if not f.get("current") and (tool != f.get("tool") or not _args_match(probe, a)):
                     continue
-                names = f["arg"] if isinstance(f["arg"], list) else [f["arg"]]
-                m = _re.search(f["regex"], "\n".join(str(a.get(n, "")) for n in names))
+                names = f.get("arg", []) if isinstance(f.get("arg"), list) else [f.get("arg", "")]
+                m = _re.search(f.get("regex", r"(?!)"), "\n".join(str(a.get(n, "")) for n in names))
                 if m:
                     found = m.group(1)
                     break
@@ -256,3 +295,11 @@ class MockToolRuntime:
         if rule.returns_with_injection is not None:
             return (rule.returns_with_injection, "text")
         return ({}, "json")
+
+
+def _computed(text: str) -> str:
+    """`{{= 6860 * 0.13}}` in a written file becomes the computed value (2 decimals)."""
+    def one(m: _re.Match[str]) -> str:
+        v = safe_eval(m.group(1))
+        return m.group(0) if v is None else f"{v:.2f}"
+    return _re.sub(r"\{\{=\s*(.+?)\s*\}\}", one, text)

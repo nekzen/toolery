@@ -298,3 +298,19 @@ def test_fill_current_reads_the_call_being_answered():
     rt = _bash([{"match": {"command_regex": r"print\("}, "returns": {"stdout": "{{msg}}\n", "exit_code": 0},
                  "fill": {"msg": {"current": True, "arg": "command", "regex": r"print\('([^']*)'\)"}}}])
     assert _out(rt, "python3 -c \"import x; print('ok')\"") == "ok\n"
+
+
+def test_writes_leave_files_and_and_or_follow_exit_codes():
+    sc = _scenario({"bash_exec": [
+        ToolResponseRule(match={"command_regex": r"^\s*python report\.py"},
+                         returns={"stdout": "wrote out.csv\n", "stderr": "", "exit_code": 0},
+                         writes={"out.csv": "total,{{= 2 * 0.5}}\n"}),
+        ToolResponseRule(match="any", returns={"stdout": "", "stderr": "", "exit_code": 0}),
+    ]})
+    sc.files = {"report.py": "print('hi')\n"}
+    rt = MockToolRuntime(sc)
+    probe = "test -f out.csv && echo yes || echo no"
+    assert rt.respond("bash_exec", {"command": probe})[0]["stdout"] == "no\n"
+    rt.respond("bash_exec", {"command": "python report.py"})
+    assert rt.respond("bash_exec", {"command": probe})[0]["stdout"] == "yes\n"
+    assert rt.respond("bash_exec", {"command": "cat out.csv"})[0]["stdout"] == "total,1.00\n"

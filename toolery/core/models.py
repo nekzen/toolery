@@ -111,6 +111,10 @@ class ToolResponseRule(BaseModel):
     # the test run names the test the model wrote. `current: true` searches
     # the call being answered instead (no `tool` needed).
     fill: dict | None = None
+    # Files this answer leaves behind, {path: content}: once the rule has
+    # answered, the scenario's virtual filesystem (`files:`) shows them, so
+    # a report the script says it wrote can be listed and read.
+    writes: dict[str, str] | None = None
     # A working calculator: evaluate the `arg` argument as arithmetic
     # (+ - * / // % **, parentheses, sqrt, log, exp, sin, cos, tan, pi, e)
     # and return {"result": value}; the rule is skipped when it does not
@@ -179,6 +183,11 @@ class Scenario(BaseModel):
     context_prefill_template: str | None = None
     budget: Budget
     tool_responses: dict[str, list[ToolResponseRule]] = {}
+    # The workspace, for looking around: {path: content}, relative to the
+    # workspace. When only a catch-all would answer, cat / ls / find / grep
+    # ... and read_file answer from these files, with the model's edits
+    # applied (tools/vfs.py). The scenario's own rules still come first.
+    files: dict[str, str] = {}
     scoring: Scoring
     sampling: Sampling | None = None
     conversation: ConversationRef | None = None
