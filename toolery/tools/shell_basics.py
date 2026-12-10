@@ -78,6 +78,10 @@ def split_parts(command: str) -> list[str]:
             if ch == quote:
                 quote = None
             cur.append(ch)
+        elif ch == "\\" and i + 1 < len(command):
+            cur.append(command[i:i + 2])   # an escaped character, e.g. find's \;
+            i += 2
+            continue
         elif ch in "'\"":
             quote = ch
             cur.append(ch)

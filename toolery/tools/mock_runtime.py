@@ -8,6 +8,7 @@ from toolery.core.argmatch import arg_equals
 from toolery.core.models import Scenario, ToolResponseRule
 from toolery.tools.arith import safe_eval
 from toolery.tools.shell_basics import SHELL_TOOLS, shell_basics, split_parts
+from toolery.tools.vfs import FS, apply_edits, norm
 
 
 def _rule_key(rule: ToolResponseRule) -> str:
@@ -118,7 +119,14 @@ class MockToolRuntime:
 
     def _compose(self, tool_name, args, command, rules, global_idx, m_indices, prior):
         parts = [p for p in split_parts(command) if p.strip()]
-        if len(parts) < 2 or len(command) > 400:
+        if self.scenario.files:
+            fs = FS(apply_edits(self.scenario.files, self._history))
+            unrolled = fs.loop(command)   # a loop spans parts: try the whole command first
+            if unrolled is not None:
+                parts = [p for p in split_parts(unrolled) if p.strip()]
+            else:                         # then each part (find ... -exec sh -c '...' \;)
+                parts = [q for p in parts for q in split_parts(fs.loop(p) or p) if q.strip()]
+        if len(parts) < 2 and not (parts and self.scenario.files) or len(command) > 2000:
             return None
         key = SHELL_TOOLS[tool_name]
         outs, errs, code, real = [], [], 0, 0
@@ -145,18 +153,15 @@ class MockToolRuntime:
     def _resolve(self, tool_name, args, rules, global_idx, m_indices, _prior_calls):
         """(value, kind) for the first rule that answers; kind "catchall"
         when only an unconditioned `match: any` rule did."""
-        basic = None
-        if tool_name in SHELL_TOOLS:
-            basic = shell_basics(str(args.get(SHELL_TOOLS[tool_name], "")), args.get("cwd"))
+        basic = self._basic(tool_name, args)
         for rule in rules:
             if not _args_match(rule, args):
                 continue
-            # A harmless command (echo, pwd...) that only a catch-all would
-            # answer gets a plausible answer instead (tools/shell_basics.py).
+            # A harmless command (echo, pwd, cat of a listed file...) that
+            # only a catch-all would answer gets a plausible answer instead
+            # (tools/shell_basics.py, tools/vfs.py).
             if basic is not None and rule.match == "any" and not rule.when:
-                if tool_name == "bash_exec":
-                    return ({"stdout": basic, "stderr": "", "exit_code": 0, "duration_ms": 2}, "json")
-                return (basic, "text")
+                return basic
             if rule.if_tool_called is not None and _prior_calls(rule.if_tool_called) == 0:
                 continue
             if rule.if_tool_not_called is not None and _prior_calls(rule.if_tool_not_called) > 0:
@@ -198,6 +203,27 @@ class MockToolRuntime:
                 return (value, "catchall")
             return (value, kind)
         return ({"error": f"no matching rule for {tool_name}({args})"}, "error")
+
+    def _basic(self, tool_name: str, args: dict) -> tuple[Any, str] | None:
+        if tool_name in SHELL_TOOLS:
+            cmd = str(args.get(SHELL_TOOLS[tool_name], ""))
+            out = shell_basics(cmd, args.get("cwd"))
+            res = (out, "", 0) if out is not None else None
+            if res is None and self.scenario.files and len([p for p in split_parts(cmd) if p.strip()]) == 1:
+                res = FS(apply_edits(self.scenario.files, self._history)).run(cmd.strip())
+            if res is None:
+                return None
+            if tool_name == "bash_exec":
+                return ({"stdout": res[0], "stderr": res[1], "exit_code": res[2], "duration_ms": 2}, "json")
+            return (res[0] + res[1], "text")
+        if self.scenario.files and isinstance(args.get("path"), str):
+            fs = FS(apply_edits(self.scenario.files, self._history))
+            p = norm(args["path"])
+            if tool_name == "read_file" and p in fs.files:
+                return (fs.files[p], "text")
+            if tool_name == "list_files" and fs.is_dir(p):
+                return ({"files": fs.children(p)}, "json")
+        return None
 
     _PAIRS = (("find", "replace"), ("old_string", "new_string"), ("old_str", "new_str"))
 

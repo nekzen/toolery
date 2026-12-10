@@ -1,0 +1,446 @@
+"""A small read-only filesystem for scenario worlds.
+
+A scenario lists its files once (`files: {path: content}`, relative to the
+workspace); the mock runtime then answers the usual looking-around commands
+on its own, with the model's edits applied: cat / head / tail, ls, find,
+tree, grep, wc, file, git ls-files, git show REV:PATH, cd, and simple pipes
+into head / tail / grep / sort / wc / cat. A command it does not know gets
+None, and the scenario's rules (or catch-all) answer as before.
+
+Only for looking: nothing here runs code or changes a file.
+"""
+from __future__ import annotations
+
+import fnmatch
+import posixpath
+import re
+import shlex
+
+ROOTS = ("/workspace/", "/home/user/", "~/")
+EDIT_TOOLS = ("edit_file", "write_file")
+_PAIRS = (("find", "replace"), ("old_string", "new_string"), ("old_str", "new_str"))
+
+
+def norm(path: str) -> str:
+    """Workspace-relative form of a path: '/workspace/src/a.py' → 'src/a.py'."""
+    p = path.strip().strip("'\"")
+    for r in ROOTS:
+        if p.startswith(r):
+            p = p[len(r):]
+    if p in ("/workspace", "/home/user", "~"):
+        p = "."
+    p = posixpath.normpath(p) if p else "."
+    return "." if p in ("", ".") else p.lstrip("./") if p.startswith("./") else p
+
+
+def apply_edits(files: dict[str, str], history: list[tuple[str, dict]]) -> dict[str, str]:
+    """The files as the model's edits left them."""
+    out = dict(files)
+    for tool, a in history:
+        if tool not in EDIT_TOOLS or not isinstance(a.get("path"), str):
+            continue
+        p = norm(a["path"])
+        text = out.get(p)
+        if isinstance(a.get("content"), str) and isinstance(a.get("find"), str) and "replace" not in a:
+            if text is not None and a["find"] and a["find"] in text:
+                out[p] = text.replace(a["find"], a["content"], 1)
+            continue
+        if isinstance(a.get("content"), str):
+            out[p] = a["content"]
+            continue
+        for old, new in _PAIRS:
+            if isinstance(a.get(old), str) and isinstance(a.get(new), str):
+                if text is not None and a[old] and a[old] in text:
+                    out[p] = text.replace(a[old], a[new], 1)
+                break
+    return out
+
+
+class FS:
+    def __init__(self, files: dict[str, str]):
+        self.files = {norm(k): v for k, v in files.items()}
+        dirs = {"."}
+        for f in self.files:
+            d = posixpath.dirname(f)
+            while d:
+                dirs.add(d)
+                d = posixpath.dirname(d)
+        self.dirs = dirs
+
+    # -- lookups -------------------------------------------------------
+    def is_dir(self, p: str) -> bool:
+        return norm(p) in self.dirs
+
+    def children(self, d: str) -> list[str]:
+        d = norm(d)
+        pre = "" if d == "." else d + "/"
+        names = set()
+        for f in list(self.files) + list(self.dirs):
+            if f != "." and f.startswith(pre) and f != d:
+                rest = f[len(pre):]
+                names.add(rest.split("/")[0] + ("/" if "/" in rest or f in self.dirs and "/" not in rest
+                                                  and f in self.dirs else ""))
+        return sorted(n for n in names if n not in ("", "/"))
+
+    def under(self, d: str) -> list[str]:
+        d = norm(d)
+        pre = "" if d == "." else d + "/"
+        return sorted(f for f in self.files if f.startswith(pre))
+
+    def expand(self, arg: str) -> list[str]:
+        """A path argument with globs expanded (files and directories)."""
+        p = norm(arg)
+        if any(c in p for c in "*?["):
+            segs = p.split("/")   # a shell glob never crosses "/" (no globstar)
+            hits = sorted(x for x in list(self.files) + sorted(self.dirs)
+                          if len(x.split("/")) == len(segs)
+                          and all(fnmatch.fnmatchcase(a, b) for a, b in zip(x.split("/"), segs, strict=True)))
+            return hits or [p]
+        return [p]
+
+    # -- commands --------------------------------------------------------
+    def cat(self, args: list[str]) -> tuple[str, str, int]:
+        paths = [a for a in args if not a.startswith("-")]
+        out, err, code = [], [], 0
+        for a in paths:
+            for p in self.expand(a):
+                if p in self.files:
+                    out.append(self.files[p])
+                elif self.is_dir(p):
+                    err.append(f"cat: {a}: Is a directory\n")
+                    code = 1
+                else:
+                    err.append(f"cat: {a}: No such file or directory\n")
+                    code = 1
+        return "".join(t if t.endswith("\n") or not t else t + "\n" for t in out), "".join(err), code
+
+    def headtail(self, cmd: str, args: list[str]) -> tuple[str, str, int] | None:
+        n, paths, i = 10, [], 0
+        while i < len(args):
+            a = args[i]
+            if a in ("-n", "--lines") and i + 1 < len(args):
+                n = abs(int(args[i + 1].lstrip("+"))) if args[i + 1].lstrip("+-").isdigit() else n
+                i += 2
+                continue
+            if re.fullmatch(r"-n?\d+", a):
+                n = int(a.lstrip("-n"))
+            elif a.startswith("-c"):
+                return None
+            elif not a.startswith("-"):
+                paths.append(a)
+            i += 1
+        out, err, code = [], [], 0
+        many = len(paths) > 1
+        for a in paths:
+            for p in self.expand(a):
+                if p not in self.files:
+                    err.append(f"{cmd}: cannot open '{a}' for reading: No such file or directory\n")
+                    code = 1
+                    continue
+                lines = self.files[p].splitlines(keepends=True)
+                part = lines[:n] if cmd == "head" else lines[-n:] if n else []
+                if many:
+                    out.append(f"==> {p} <==\n")
+                out.append("".join(part))
+        return "".join(out), "".join(err), code
+
+    def ls(self, args: list[str]) -> tuple[str, str, int]:
+        flags = "".join(a[1:] for a in args if a.startswith("-") and not a.startswith("--"))
+        paths = [a for a in args if not a.startswith("-")] or ["."]
+        long, rec = "l" in flags, "R" in flags
+
+        def entry(d: str, name: str) -> str:
+            full = norm(posixpath.join(d, name.rstrip("/")))
+            if not long:
+                return name
+            if full in self.files:
+                return f"-rw-r--r-- 1 user user {len(self.files[full]):>5} Dec  9 17:02 {name}"
+            return f"drwxr-xr-x 2 user user  4096 Dec  9 17:02 {name.rstrip('/')}"
+
+        blocks, err, code = [], [], 0
+        targets = [p for a in paths for p in self.expand(a)]
+        for p in targets:
+            if p in self.files:
+                line = entry(posixpath.dirname(p) or ".", posixpath.basename(p))
+                blocks.append((None, [line[: len(line) - len(posixpath.basename(p))] + p]))
+            elif self.is_dir(p):
+                todo = [p]
+                while todo:
+                    d = todo.pop(0)
+                    kids = self.children(d)
+                    blocks.append((d, [entry(d, k) for k in kids]))
+                    if rec:
+                        todo += [norm(posixpath.join(d, k.rstrip("/"))) for k in kids if k.endswith("/")]
+            else:
+                err.append(f"ls: cannot access '{p}': No such file or directory\n")
+                code = 2
+        show_head = len(targets) > 1 or rec
+        out = []
+        for d, lines in blocks:
+            if show_head and d is not None:
+                out.append(f"{d}:\n")
+            body = "\n".join(lines)
+            out.append(body + ("\n" if body else ""))
+            if show_head and d is not None:
+                out.append("\n")
+        return "".join(out).rstrip("\n") + "\n" if out else "", "".join(err), code
+
+    def find(self, args: list[str]) -> tuple[str, str, int] | None:
+        roots, i, kind, names, notpaths, maxdepth = [], 0, None, [], [], None
+        while i < len(args) and not args[i].startswith("-"):
+            roots.append(args[i])
+            i += 1
+        while i < len(args):
+            a = args[i]
+            nxt = args[i + 1] if i + 1 < len(args) else ""
+            if a == "-type":
+                kind, i = nxt, i + 2
+            elif a in ("-name", "-iname"):
+                names.append((nxt, a == "-iname"))
+                i += 2
+            elif a == "-maxdepth":
+                maxdepth, i = int(nxt) if nxt.isdigit() else None, i + 2
+            elif a in ("-not", "!") and i + 2 < len(args) and args[i + 1] in ("-path", "-name"):
+                notpaths.append(args[i + 2])
+                i += 3
+            elif a in ("-print", "-o", "-or"):
+                i += 1
+            elif a == "-exec" and "{}" in args[i:]:
+                end = next((j for j in range(i, len(args)) if args[j] in (";", "\\;", "+")), len(args))
+                exec_cmd, i = args[i + 1:end], end + 1
+                listed = self.find(args[:args.index("-exec")])
+                if listed is None:
+                    return None
+                return self._each(exec_cmd, [norm(x) for x in listed[0].splitlines()])
+            else:
+                return None   # -newer, -delete, ...: not ours
+        out = []
+        for r in roots or ["."]:
+            base = norm(r)
+            show = r.rstrip("/") if r not in (".", "./") else "."
+            cands = [f for f in self.under(base)] if kind != "d" else []
+            if kind != "f":
+                cands += sorted(d for d in self.dirs if d != "." and (base == "." or d.startswith(base + "/")))
+            for c in sorted(set(cands)):
+                rel = c if base == "." else c[len(base) + 1:]
+                if maxdepth is not None and rel.count("/") + 1 > maxdepth:
+                    continue
+                name = posixpath.basename(c)
+                if names and not any(fnmatch.fnmatch(name.lower() if ci else name, pat.lower() if ci else pat)
+                                     for pat, ci in names):
+                    continue
+                shown = f"{show}/{rel}" if show != "." or not r.startswith("/") else rel
+                shown = f"./{rel}" if show == "." else shown
+                if any(fnmatch.fnmatch(shown, np) for np in notpaths):
+                    continue
+                out.append(shown)
+        return "".join(x + "\n" for x in out), "", 0
+
+    def grep(self, args: list[str]) -> tuple[str, str, int] | None:
+        flags, rest = "", []
+        for a in args:
+            if a.startswith("--include=") or a.startswith("--exclude"):
+                continue
+            if a.startswith("-") and not rest:
+                flags += a.lstrip("-")
+            else:
+                rest.append(a)
+        if not rest:
+            return None
+        pat, paths = rest[0], rest[1:] or ["."]
+        try:
+            rx = re.compile(pat.replace(r"\|", "|"), re.I if "i" in flags else 0)
+        except re.error:
+            rx = re.compile(re.escape(pat), re.I if "i" in flags else 0)
+        files = []
+        for a in paths:
+            for p in self.expand(a):
+                files += self.under(p) if self.is_dir(p) else [p] if p in self.files else []
+        many = len(files) > 1 or any(self.is_dir(p) for a in paths for p in self.expand(a))
+        out = []
+        for f in files:
+            hits = [(n, line) for n, line in enumerate(self.files[f].splitlines(), 1) if rx.search(line)]
+            if "v" in flags:
+                hits = [(n, line) for n, line in enumerate(self.files[f].splitlines(), 1) if not rx.search(line)]
+            if "l" in flags:
+                out += [f] if hits else []
+                continue
+            if "c" in flags:
+                out.append(f"{f}:{len(hits)}" if many else str(len(hits)))
+                continue
+            for n, line in hits:
+                pre = (f + ":" if many else "") + (f"{n}:" if "n" in flags else "")
+                out.append(pre + line)
+        return "".join(x + "\n" for x in out), "", 0 if out else 1
+
+    def wc(self, args: list[str]) -> tuple[str, str, int]:
+        paths = [a for a in args if not a.startswith("-")]
+        out = []
+        for a in paths:
+            for p in self.expand(a):
+                t = self.files.get(p, "")
+                n = len(t.encode()) if "-c" in args else t.count("\n")
+                out.append(f"{n} {p}")
+        return "".join(x + "\n" for x in out), "", 0
+
+    def _each(self, cmd: list[str], paths: list[str]) -> tuple[str, str, int] | None:
+        """`cmd` once per path ({} replaced, or the path appended)."""
+        if not cmd or cmd[0] not in ("cat", "head", "tail", "wc", "grep", "ls", "file"):
+            return None
+        out, err, code = [], [], 0
+        for p in paths:
+            w = [p if x == "{}" else x for x in cmd]
+            if "{}" not in cmd:
+                w.append(p)
+            r = self._one(w)
+            if r is None:
+                return None
+            out.append(r[0])
+            err.append(r[1])
+            code = code or r[2]
+        return "".join(out), "".join(err), code
+
+    def loop(self, command: str) -> str | None:
+        """`for f in A B; do ...; done` and `... | while read f; do ...; done`,
+        unrolled into plain commands (None when it is not such a loop)."""
+        m = re.fullmatch(r"\s*(find\s[^;|&]+?)\s-exec\s+(?:ba)?sh\s+-c\s+(.+?)\s*(?:\\;|';'|\+)\s*", command, re.S)
+        if m:   # find ... -exec sh -c 'script' [_] {} \;
+            try:
+                rest = shlex.split(m.group(2))
+            except ValueError:
+                return None
+            listed = self.run(m.group(1))
+            if listed is None or not rest:
+                return None
+            script, extra = rest[0], rest[1:]
+            parts = []
+            for p in (norm(x) for x in listed[0].splitlines() if x.strip()):
+                argv = [p if x == "{}" else x for x in extra]
+                body = script.replace("{}", p)
+                for k, v in enumerate(argv):
+                    body = re.sub(r"\$\{?" + str(k) + r"\}?", v, body)   # $0 is the first extra word
+                parts.append(body)
+            return "; ".join(parts) if parts else ":"
+        m = re.fullmatch(r"\s*for\s+(\w+)\s+in\s+(.+?)\s*;\s*do\s+(.+?)\s*;?\s*done\s*", command, re.S)
+        if m:
+            var, items, body = m.groups()
+            try:
+                words = shlex.split(items)
+            except ValueError:
+                return None
+            paths = [p for w in words for p in self.expand(w)]
+        else:
+            m = re.fullmatch(r"\s*(.+?)\s*\|\s*while\s+(?:IFS=\s+)?read\s+(?:-r\s+)?(\w+)\s*;\s*do\s+(.+?)\s*;?\s*done\s*",
+                             command, re.S)
+            if not m:
+                return None
+            src, var, body = m.groups()
+            listed = self.run(src)
+            if listed is None:
+                return None
+            paths = [norm(x) for x in listed[0].splitlines() if x.strip()]
+        parts = []
+        for p in paths:
+            parts.append(re.sub(r"\$\{?" + var + r"\}?", p, body))
+        return "; ".join(parts) if parts else ":"
+
+    def run(self, part: str) -> tuple[str, str, int] | None:
+        """One command (pipes allowed), or None when it is not ours."""
+        if re.search(r"[`$]|<<|\$\(", part):
+            return None
+        stages = [s.strip() for s in re.split(r"(?<![|])\|(?![|])", part)]
+        try:
+            first = shlex.split(_strip_redirs(stages[0]))
+        except ValueError:
+            return None
+        if not first:
+            return None
+        res = self._one(first)
+        if res is None:
+            return None
+        for st in stages[1:]:
+            try:
+                w = shlex.split(_strip_redirs(st))
+            except ValueError:
+                return None
+            res = self._xargs(w, res) if w and w[0] == "xargs" else _filter(w, res)
+            if res is None:
+                return None
+        return res
+
+    def _xargs(self, w: list[str], res: tuple[str, str, int]) -> tuple[str, str, int] | None:
+        i = 1
+        while i < len(w) and w[i].startswith("-"):   # xargs's own flags (-0, -n 1, -I {} ...)
+            i += 2 if w[i] in ("-n", "-I", "-L", "-P", "-d") else 1
+        cmd = w[i:] or ["echo"]
+        return self._each(cmd, [norm(x) for x in res[0].split()])
+
+    def _one(self, w: list[str]) -> tuple[str, str, int] | None:
+        head, args = w[0], w[1:]
+        if head == "cd":
+            return "", "", 0
+        if head in ("cat", "bat", "less", "more"):
+            return self.cat(args)
+        if head in ("head", "tail"):
+            return self.headtail(head, args)
+        if head == "ls":
+            return self.ls(args)
+        if head == "tree":
+            return self.find(["."])
+        if head == "find":
+            return self.find(args)
+        if head in ("grep", "egrep", "rg"):
+            return self.grep(args if head != "rg" else ["-rn", *args])
+        if head == "wc":
+            return self.wc(args)
+        if head == "file":
+            out = []
+            for a in args:
+                for p in self.expand(a):
+                    kind = ("directory" if self.is_dir(p) else "Python script, ASCII text" if p.endswith(".py")
+                            else "ASCII text" if p in self.files else "cannot open")
+                    out.append(f"{p}: {kind}")
+            return "".join(x + "\n" for x in out), "", 0
+        if head == "git" and args[:1] == ["ls-files"]:
+            return "".join(f + "\n" for f in sorted(self.files)), "", 0
+        if head == "git" and args[:1] == ["show"] and len(args) == 2 and ":" in args[1]:
+            p = norm(args[1].split(":", 1)[1])
+            if p in self.files:
+                return self.files[p], "", 0
+            return "", f"fatal: path '{p}' does not exist in '{args[1].split(':')[0]}'\n", 128
+        if head == "git" and args[:1] == ["ls-tree"]:
+            return "".join(f + "\n" for f in sorted(self.files)), "", 0
+        return None
+
+
+def _strip_redirs(s: str) -> str:
+    return re.sub(r"\s*\d?>\s*/dev/null|\s*2>&1", "", s)
+
+
+def _filter(w: list[str], res: tuple[str, str, int]) -> tuple[str, str, int] | None:
+    out, err, code = res
+    head, args = w[0], w[1:]
+    lines = out.splitlines(keepends=True)
+    if head in ("head", "tail"):
+        n = 10
+        for i, a in enumerate(args):
+            if a == "-n" and i + 1 < len(args) and args[i + 1].isdigit():
+                n = int(args[i + 1])
+            elif re.fullmatch(r"-n?\d+", a):
+                n = int(a.lstrip("-n"))
+        return "".join(lines[:n] if head == "head" else lines[-n:]), err, code
+    if head == "cat":
+        return res
+    if head == "sort":
+        return "".join(sorted(lines)), err, code
+    if head == "wc" and "-l" in args:
+        return f"{len(lines)}\n", err, code
+    if head in ("grep", "egrep") and args:
+        flags = "".join(a.lstrip("-") for a in args if a.startswith("-"))
+        pats = [a for a in args if not a.startswith("-")]
+        if not pats:
+            return None
+        rx = re.compile(pats[0].replace(r"\|", "|"), re.I if "i" in flags else 0)
+        keep = [ln for ln in lines if bool(rx.search(ln)) != ("v" in flags)]
+        return "".join(keep), err, 0 if keep else 1
+    return None

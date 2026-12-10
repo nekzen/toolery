@@ -493,6 +493,30 @@ no rule knows gets the catch-all's answer. Rules for single commands should
 then end at the command (`^\s*ls\b[^;&|]*$`), so they do not swallow a
 whole compound line.
 
+A scenario can carry its repository as `files: {path: content}` instead of
+hand-written read rules. The files then form a small virtual filesystem
+(`toolery/tools/vfs.py`) that answers what no rule answers: `read_file`,
+`list_files`, and the shell's `cat`/`head`/`tail`, `ls` (`-l`, `-R`),
+`find` (`-type`, `-name`, `-maxdepth`, `-not -path`, `-exec`), `tree`,
+`grep -rnilcv`, `wc`, `file`, `git ls-files`, `git show REV:path`, pipes
+into `head`/`tail`/`sort`/`wc -l`/`grep`/`xargs`, and `for`/`while read`
+loops and `find -exec sh -c` (unrolled). The model's edits are replayed on
+the files, so a file reads back as the model left it. Rules still come
+first; write rules only for what the files cannot say (test runs, git
+history, a script's output):
+
+```yaml
+files:
+  src/amount.py: |
+    def parse_amount(text): ...
+  tests/test_amount.py: |
+    ...
+tool_responses:
+  run_tests:
+    - match: any
+      returns: "1 failed, 4 passed"
+```
+
 A rule with `evaluate: <arg>` is a working calculator: it computes that
 argument as plain arithmetic (`+ - * / // % **`, `^`, parentheses, `sqrt`,
 `log`, `exp`, trigonometry, `pi`, `e`) and returns `{"result": value}`; the

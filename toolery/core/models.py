@@ -179,6 +179,11 @@ class Scenario(BaseModel):
     context_prefill_template: str | None = None
     budget: Budget
     tool_responses: dict[str, list[ToolResponseRule]] = {}
+    # The workspace, for looking around: {path: content}, relative to the
+    # workspace. When only a catch-all would answer, cat / ls / find / grep
+    # ... and read_file answer from these files, with the model's edits
+    # applied (tools/vfs.py). The scenario's own rules still come first.
+    files: dict[str, str] = {}
     scoring: Scoring
     sampling: Sampling | None = None
     conversation: ConversationRef | None = None
