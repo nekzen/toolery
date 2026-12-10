@@ -639,6 +639,20 @@ scoring:
 6. Run `uv run toolery scenarios --tier <tier>` to confirm the new
    scenario loads, then `uv run toolery run --model <x> --ids <your-id>
    --dry-run` to sanity-check budget/tool wiring before a real run.
+7. Validate it on real runs, from at least three model families, and
+   keep it only if failures have real causes. While reading the traces,
+   tell the two kinds of fix apart:
+   - **World fixes** (a plausible command got no answer, or a wrong one,
+     e.g. a script says it wrote a file that `ls` doesn't show) may be
+     made from one model's trace: the model was failed by the scenario.
+   - **Scorer changes** (what counts as a pass) are frozen once a run is
+     launched. Loosen a check only when models from at least two
+     families give a correct answer it misses, or from phrasings written
+     down before reading any trace. A model that sets the bar high must
+     not get to define it.
+   Note each scorer change in `CHANGELOG.md` with the trace that
+   prompted it. Report results by model family rather than as a single
+   ranking.
 
 ---
 

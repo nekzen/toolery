@@ -40,6 +40,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tree, grep, wc, file, git ls-files/show, pipes, xargs, for/while loops)
   with the model's edits applied, so worlds stop missing plausible
   commands. very-hard-32 and very-hard-33 use it.
+- README, "Adding a scenario": validate on three model families; world
+  fixes may follow one model's trace, scorer changes need two families
+  (or phrasings written before reading traces) and a CHANGELOG note.
 - Mock runtime: `writes: {path: content}` on a rule puts the files it
   reports writing in the virtual filesystem (`{{= expr}}` computed);
   `&&`/`||` follow exit codes; `test`/`[ -f ]` answer from `files:`.
