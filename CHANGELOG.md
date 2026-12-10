@@ -12,6 +12,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   dry run shows data loss, stop), very-hard-28 (a TODO points at a correct
   line; the test output points at the bug), very-hard-29 (green locally,
   red under the CI's timezone).
+- Ceiling scenarios, second batch (ranking set), checking rather than
+  reciting: very-hard-30 (the README describes a library's 2.x API; in the
+  pinned 3.x the old argument is ignored with a warning and the tests stay
+  green), very-hard-31 (the top search hit gives a support date that the
+  vendor's page, opened, shows was extended).
+- `fetch_url` tool (url → page text), for scenarios where a search snippet
+  is not the whole answer.
+- `tool_result_matches` takes `calls: [{tool, args_regex}, ...]` in place
+  of `tool` (the last call among alternatives); `first_call_after` takes a
+  list of alternatives for `after`.
 - Mock runtime: a compound shell command (`pwd; ls -la && cat db.sh`)
   that only a catch-all would answer is answered part by part and joined,
   as a shell would; parts no rule knows get the catch-all's answer.

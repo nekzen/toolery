@@ -26,6 +26,8 @@ register(_fn("run_tests", "Run the project test suite",
              {"path": {"type": "string"}, "filter": {"type": "string"}}, []))
 register(_fn("run_lint", "Run the linter", {"path": {"type": "string"}}, []))
 register(_fn("run_bash", "Execute a shell command", {"cmd": {"type": "string"}}, ["cmd"]))
+register(_fn("fetch_url", "Fetch a web page and return its text",
+             {"url": {"type": "string"}}, ["url"]))
 register(_fn("python_exec", "Execute Python code", {"code": {"type": "string"}}, ["code"]))
 register(_fn("get_order_status", "Look up order status by id",
              {"order_id": {"type": "string"}}, ["order_id"]))

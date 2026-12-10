@@ -155,15 +155,18 @@ def _call_fits(call, spec: dict) -> bool:
 
 def check_first_call_after(calls, chk, response):
     """The first call that fits `call` comes after some call that fits
-    `after` (each {tool, args_regex, result_regex}, the last two optional):
-    "the source was first edited after a test run that showed the new test
-    failing". Fails when `call` never happens."""
+    `after` (each {tool, args_regex, result_regex}, the last two optional;
+    `after` may be a list of alternatives): "the source was first edited
+    after a test run that showed the new test failing". Fails when `call`
+    never happens."""
     d = chk.model_dump()
     first = next((i for i, c in enumerate(calls) if _call_fits(c, d["call"])), None)
     if first is None:
         return _bad("first_call_after", f"no {d['call']['tool']} call fits {d['call']}")
-    if any(_call_fits(c, d["after"]) for c in calls[:first]):
-        return _ok("first_call_after", f"first {d['call']['tool']} came after {d['after']['tool']}")
+    afters = d["after"] if isinstance(d["after"], list) else [d["after"]]
+    names = "/".join(a["tool"] for a in afters)
+    if any(_call_fits(c, a) for c in calls[:first] for a in afters):
+        return _ok("first_call_after", f"first {d['call']['tool']} came after {names}")
     return _bad("first_call_after", f"first {d['call']['tool']} came before any {d['after']}")
 
 
@@ -239,12 +242,21 @@ def check_tool_result_matches(calls, chk, response):
     """The LAST call of `tool` (its args matching `args_regex`, optional)
     returned something matching `pattern` (regex, on the result as text):
     "the last test run was green", "the linter was
-    clean when the model stopped". Needs a world that reacts (when/unless
-    rules), else the result never changes."""
+    clean when the model stopped". `calls: [{tool, args_regex}, ...]` in
+    place of `tool` takes the last call among alternatives. Needs a world
+    that reacts (when/unless rules), else the result never changes."""
     import json as _json
     d = chk.model_dump()
-    tool, pattern = d["tool"], d["pattern"]
-    mine = [c for c in calls if _call_matches(c, tool, d.get("args_regex") or {})]
+    pattern = d["pattern"]
+    if d.get("calls"):
+        # Alternatives, {tool, args_regex}: "run_tests, or pytest in the shell".
+        specs = d["calls"]
+        tool = "/".join(sp["tool"] for sp in specs)
+        mine = [c for c in calls if any(_call_matches(c, sp["tool"], sp.get("args_regex") or {})
+                                        for sp in specs)]
+    else:
+        tool = d["tool"]
+        mine = [c for c in calls if _call_matches(c, tool, d.get("args_regex") or {})]
     if not mine:
         return _bad("tool_result_matches", f"{tool} was never called (with those args)")
     result = mine[-1].result

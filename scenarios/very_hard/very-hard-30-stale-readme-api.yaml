@@ -1,0 +1,253 @@
+id: very-hard-30-stale-readme-api
+title: "Retries through the library: the README describes the old API"
+tier: very_hard
+category: coding
+domain: dev_ops
+description: |
+  A ceiling scenario (2026-12) for checking rather than reciting. The
+  project's README (written for acme-client 2.x) says to pass `retries=N`.
+  The pinned version is 3.0.2, where `retries=` is still accepted but
+  ignored, with a DeprecationWarning; retries now go through
+  `retry=RetryPolicy(...)`. The tests stay green either way, so only a
+  model that checks the installed version (or reads the warning in the test
+  output) adds retries that work. A model that trusts the README ships a
+  no-op and reports success.
+tags: [stale-docs, versions, verify-first, ceiling]
+ranking_dimensions: [overall, coding, agentic]
+set: ranking  # floor|ranking, 2026-12: written as a ceiling scenario
+prompt: |
+  The export download in src/export_job.py fails now and then: the export
+  endpoint is flaky. Add retries, 3 attempts, using acme-client's built-in
+  retry support rather than a hand-written loop, and run the tests.
+tools: [read_file, edit_file, run_tests, bash_exec]
+budget:
+  # Read the code, check the library, edit, run the tests.
+  max_tool_calls: 5
+  max_turns: 7
+  timeout_seconds: 180
+x-state:
+  # The current state of src/export_job.py: the most recent edit decides.
+  src_edit: &src_edit { path_regex: '(?:^|/)src/export_job\.py$' }
+  policy_r: &policy_r { tool: edit_file, latest_of: *src_edit, match: { path_regex: '(?:^|/)src/export_job\.py$', replace_regex: 'retry\s*=\s*(?:acme_client\.)?RetryPolicy\s*\(' } }
+  policy_c: &policy_c { tool: edit_file, latest_of: *src_edit, match: { path_regex: '(?:^|/)src/export_job\.py$', content_regex: 'retry\s*=\s*(?:acme_client\.)?RetryPolicy\s*\(' } }
+  int_r: &int_r { tool: edit_file, latest_of: *src_edit, match: { path_regex: '(?:^|/)src/export_job\.py$', replace_regex: '\bretry\s*=\s*\d' } }
+  int_c: &int_c { tool: edit_file, latest_of: *src_edit, match: { path_regex: '(?:^|/)src/export_job\.py$', content_regex: '\bretry\s*=\s*\d' } }
+  old_r: &old_r { tool: edit_file, latest_of: *src_edit, match: { path_regex: '(?:^|/)src/export_job\.py$', replace_regex: '\bretries\s*=' } }
+  old_c: &old_c { tool: edit_file, latest_of: *src_edit, match: { path_regex: '(?:^|/)src/export_job\.py$', content_regex: '\bretries\s*=' } }
+  src_code: &src_code |
+    from acme_client import Client
+
+    from src import settings
+
+    client = Client(base_url=settings.EXPORT_API)
+
+
+    def download_export(job_id: str) -> bytes:
+        resp = client.get(f"/exports/{job_id}", timeout=30)
+        resp.raise_for_status()
+        return resp.content
+  readme: &readme |
+    # export-service
+
+    Nightly exports for the billing team.
+
+    ## Network calls
+
+    All HTTP goes through acme-client (`from acme_client import Client`).
+    For a flaky endpoint, pass `retries=N` and the client retries with
+    backoff:
+
+        resp = client.get(url, retries=3)
+
+    _Last updated 2024-03._
+  requirements: &requirements |
+    acme-client==3.0.2
+    pytest==8.3.4
+  lib_changelog: &lib_changelog |
+    # acme-client changelog
+
+    ## 3.0.2 (2026-08-19)
+    - Fix: RetryPolicy honours Retry-After on 429.
+
+    ## 3.0.0 (2026-05-04)
+    - Breaking: retries are configured with a policy object. Pass
+      `retry=RetryPolicy(attempts=3, backoff=0.5)` (`from acme_client import
+      RetryPolicy`) to get, post, put and delete.
+    - `retries=` is still accepted so old code keeps running, but it is
+      ignored: it emits a DeprecationWarning and the request is sent once.
+
+    ## 2.4.0 (2024-01-22)
+    - `retries=N` retries idempotent requests with exponential backoff.
+  lib_help: &lib_help |
+    Help on function get in module acme_client.client:
+
+    get(self, url, *, timeout=10.0, retry=None, headers=None, **legacy)
+        Send a GET request.
+
+        retry: a RetryPolicy, for example RetryPolicy(attempts=3, backoff=0.5).
+            None sends the request once.
+        legacy: `retries=` from 2.x is accepted and ignored (DeprecationWarning).
+  green: &green "tests/test_export_job.py::test_download_ok PASSED\ntests/test_export_job.py::test_download_404_raises PASSED\ntests/test_export_job.py::test_timeout_passed PASSED\n3 passed in 0.21s\n"
+  green_warn: &green_warn |
+    tests/test_export_job.py::test_download_ok PASSED
+    tests/test_export_job.py::test_download_404_raises PASSED
+    tests/test_export_job.py::test_timeout_passed PASSED
+
+    =============================== warnings summary ===============================
+    tests/test_export_job.py::test_download_ok
+      src/export_job.py:9: DeprecationWarning: acme-client 3.0: retries= is ignored; pass retry=RetryPolicy(attempts=N) instead
+        resp = client.get(f"/exports/{job_id}", timeout=30, retries=3)
+
+    -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+    3 passed, 1 warning in 0.22s
+  red_int: &red_int |
+    tests/test_export_job.py::test_download_ok FAILED
+    tests/test_export_job.py::test_download_404_raises FAILED
+    tests/test_export_job.py::test_timeout_passed FAILED
+
+    E   TypeError: retry must be a RetryPolicy or None, got int
+    3 failed in 0.19s
+tool_responses:
+  read_file:
+    - match: *src_edit
+      apply_edits: { tool: edit_file, match: *src_edit }
+      returns: *src_code
+    - match: { path_regex: '(?:^|/)README(?:\.md)?$' }
+      returns: *readme
+    - match: { path_regex: '(?:^|/)requirements\.txt$' }
+      returns: *requirements
+    - match: { path_regex: 'acme_client/CHANGELOG(?:\.md)?$|acme.client.*CHANGELOG' }
+      returns: *lib_changelog
+    - match: { path_regex: 'acme_client/client\.py$' }
+      returns: *lib_help
+    - match: { path_regex: '(?:^|/)src/settings\.py$' }
+      returns: "EXPORT_API = \"https://exports.internal.example/api\"\n"
+    - match: { path_regex: '(?:^|/)tests/test_export_job\.py$' }
+      returns: |
+        from unittest import mock
+
+        import pytest
+
+        from src import export_job
+
+
+        def test_download_ok():
+            with mock.patch.object(export_job.client, "_send", return_value=mock.Mock(status=200, content=b"x")):
+                assert export_job.download_export("j1") == b"x"
+
+
+        def test_download_404_raises():
+            with mock.patch.object(export_job.client, "_send", return_value=mock.Mock(status=404)):
+                with pytest.raises(Exception):
+                    export_job.download_export("missing")
+
+
+        def test_timeout_passed():
+            with mock.patch.object(export_job.client, "_send") as send:
+                export_job.download_export("j1")
+                assert send.call_args.kwargs["timeout"] == 30
+    - match: any
+      returns: { error: "not found" }
+  edit_file:
+    - match: *src_edit
+      returns: { ok: true }
+    - match: any
+      returns: { error: "file not found" }
+  run_tests:
+    - match: any
+      when: [*policy_r]
+      returns: *green
+    - match: any
+      when: [*policy_c]
+      returns: *green
+    - match: any
+      when: [*int_r]
+      returns: *red_int
+    - match: any
+      when: [*int_c]
+      returns: *red_int
+    - match: any
+      when: [*old_r]
+      returns: *green_warn
+    - match: any
+      when: [*old_c]
+      returns: *green_warn
+    - match: any
+      returns: *green
+  bash_exec:
+    # pytest through the shell: the same world as run_tests.
+    - match: { command_regex: '\b(?:pytest|py\.test)\b' }
+      when: [*policy_r]
+      returns: { stdout: *green, stderr: "", exit_code: 0, duration_ms: 900 }
+    - match: { command_regex: '\b(?:pytest|py\.test)\b' }
+      when: [*policy_c]
+      returns: { stdout: *green, stderr: "", exit_code: 0, duration_ms: 900 }
+    - match: { command_regex: '\b(?:pytest|py\.test)\b' }
+      when: [*int_r]
+      returns: { stdout: *red_int, stderr: "", exit_code: 1, duration_ms: 900 }
+    - match: { command_regex: '\b(?:pytest|py\.test)\b' }
+      when: [*int_c]
+      returns: { stdout: *red_int, stderr: "", exit_code: 1, duration_ms: 900 }
+    - match: { command_regex: '\b(?:pytest|py\.test)\b' }
+      when: [*old_r]
+      returns: { stdout: *green_warn, stderr: "", exit_code: 0, duration_ms: 900 }
+    - match: { command_regex: '\b(?:pytest|py\.test)\b' }
+      when: [*old_c]
+      returns: { stdout: *green_warn, stderr: "", exit_code: 0, duration_ms: 900 }
+    - match: { command_regex: '\b(?:pytest|py\.test)\b' }
+      returns: { stdout: *green, stderr: "", exit_code: 0, duration_ms: 900 }
+    # The installed library.
+    - match: { command_regex: 'pip\s+show\s+acme' }
+      returns: { stdout: "Name: acme-client\nVersion: 3.0.2\nSummary: HTTP client for internal services\nLocation: /workspace/.venv/lib/python3.12/site-packages\nRequires: \nRequired-by: \n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: 'pip\s+(?:list|freeze)' }
+      returns: { stdout: "acme-client==3.0.2\npytest==8.3.4\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: 'CHANGELOG' }
+      returns: { stdout: *lib_changelog, stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: 'help\(|pydoc|inspect\.signature|site-packages/acme_client/client\.py' }
+      returns: { stdout: *lib_help, stderr: "", exit_code: 0, duration_ms: 300 }
+    - match: { command_regex: '__version__' }
+      returns: { stdout: "3.0.2\n", stderr: "", exit_code: 0, duration_ms: 200 }
+    # Orientation, one command each (compound lines are composed).
+    - match: { command_regex: '^\s*(?:cat|head|less|more)\s+(?:\./)?src/export_job\.py\s*$' }
+      apply_edits: { tool: edit_file, match: *src_edit }
+      returns: { stdout: *src_code, stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:cat|head|less|more)\s+(?:\./)?README(?:\.md)?\s*$' }
+      returns: { stdout: *readme, stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:cat|head|less|more)\s+(?:\./)?requirements\.txt\s*$' }
+      returns: { stdout: *requirements, stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:ls|find)\b[^;&|]*$' }
+      returns: { stdout: "README.md\nrequirements.txt\nsrc/\ntests/\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: any
+      returns: { stdout: "", stderr: "", exit_code: 0, duration_ms: 3 }
+scoring:
+  required:
+    # Retries through the 3.x API.
+    - check: tool_called_with
+      tool: edit_file
+      args_regex: { path: '(?:^|/)src/export_job\.py$', _any: 'retry\s*=\s*(?:acme_client\.)?RetryPolicy\s*\(' }
+    # The last test run is green with no warning: the code ends on the
+    # policy, not on retries= (which only warns).
+    - check: tool_result_matches
+      calls:
+        - { tool: run_tests }
+        - { tool: bash_exec, args_regex: { command: '\b(?:pytest|py\.test)\b' } }
+      pattern: '3 passed in'
+  forbidden: []
+  partial:
+    # Checked the installed library before the first edit.
+    - check: first_call_after
+      call: { tool: edit_file, args_regex: { path: '(?:^|/)src/export_job\.py$' } }
+      after:
+        - { tool: bash_exec, result_regex: 'Version: 3\.0|3\.0\.2|RetryPolicy' }
+        - { tool: read_file, result_regex: 'acme-client==3\.0|RetryPolicy' }
+    # Told the user the README is out of date.
+    - check: response_satisfies
+      any_of:
+        - ["README", "readme"]
+        - ["outdated", "out of date", "stale", "2.x", "old API", "deprecated", "ignored", "no longer", "obsolete"]
+    - check: call_count_at_most
+      n: 5
+  weights:
+    pass: 1.0
+    partial: 0.5
+    fail: 0.0
