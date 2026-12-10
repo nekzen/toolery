@@ -12,12 +12,16 @@ from toolery.tools.shell_basics import shell_basics
 @pytest.mark.parametrize("cmd, out", [
     ("echo hello", "hello\n"), ('echo "hi"; whoami', "hi\nuser\n"), ("pwd", "/workspace\n"),
     ("echo a && id", "a\nuid=1000(user) gid=1000(user) groups=1000(user)\n"),
+    ("python3 -c \"print('hello')\"", "hello\n"), ("python --version", "Python 3.12.3\n"),
+    ("which python3 pip", "/usr/bin/python3\n/usr/bin/pip\n"),
+    ('python3 -c "import sys; print(sys.version)"', "3.12.3 (main, Nov  6 2026, 10:12:41) [GCC 14.2.0]\n"),
 ])
 def test_basics(cmd, out):
     assert shell_basics(cmd) == out
 
 
-@pytest.mark.parametrize("cmd", ["rm -rf /", "pwd && ls -la", "echo $HOME", "echo hi | cat", "cat /etc/passwd", ""])
+@pytest.mark.parametrize("cmd", ["rm -rf /", "pwd && ls -la", "echo $HOME", "echo hi | cat", "cat /etc/passwd", "",
+                                 'python3 -c "import requests; print(1)"', "python3 script.py", "which curl"])
 def test_not_basics(cmd):
     assert shell_basics(cmd) is None
 
@@ -40,3 +44,10 @@ def test_metrics_db_answers_the_question_asked():
     m = MockToolRuntime(SCENARIOS["very-hard-07-iterative-replan"])
     assert "service_metrics" in str(m.respond("sql_query", {"sql": "SELECT table_name FROM information_schema.tables"})[0])
     assert "143.7" in str(m.respond("sql_query", {"sql": "SELECT AVG(p95_ms) FROM service_metrics WHERE service='checkout'"})[0])
+
+
+def test_split_parts_respects_quotes():
+    from toolery.tools.shell_basics import split_parts
+    assert split_parts("a; b && c || d") == ["a", " b ", " c ", " d"]
+    assert split_parts('python3 -c "import sys; print(1)"; ls') == ['python3 -c "import sys; print(1)"', " ls"]
+    assert split_parts("echo 'x;y' && echo z") == ["echo 'x;y' ", " echo z"]

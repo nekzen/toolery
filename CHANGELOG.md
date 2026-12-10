@@ -25,6 +25,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Mock runtime: `fill: {placeholder: {tool, arg, regex, default}}` puts a
   name taken from the model's own calls in a rule's `returns` (the test run
   names the test the model wrote).
+- Shell basics: `python -c "print('...')"`, `python --version`,
+  `python -c "import sys; print(sys.version)"` and `which` get plausible
+  answers; command lines are split on ; && || outside quotes only.
+- Mock runtime: `fill` takes `current: true` to read the call being
+  answered.
 - Mock runtime: a compound shell command (`pwd; ls -la && cat db.sh`)
   that only a catch-all would answer is answered part by part and joined,
   as a shell would; parts no rule knows get the catch-all's answer.
@@ -309,6 +314,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   new test as test_odd_rows, whatever the model named it; very-hard-28
   missed a clamp written `allowance > float(self.rate)`. `apply_edits`
   reads find + content (no replace) as a snippet, not a whole file.
+- very-hard-30, after its first runs: `python -c` probes of the library
+  (its `__file__`, `dir`, `help`, an import) answered nothing, so both
+  models took the interpreter for broken; the library's rules swallowed
+  compound lines. The installed library now answers, one rule per command.
 - The scorer treats every Unicode space as a space and drops invisible
   characters: a reply writing "Widget\u202fB" (narrow no-break space, common
   in French typography and in several models' output) failed a pattern

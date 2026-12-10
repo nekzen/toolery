@@ -87,6 +87,20 @@ x-state:
         retry: a RetryPolicy, for example RetryPolicy(attempts=3, backoff=0.5).
             None sends the request once.
         legacy: `retries=` from 2.x is accepted and ignored (DeprecationWarning).
+  policy_help: &policy_help |
+    class RetryPolicy(attempts=3, backoff=0.5, retry_on=(502, 503, 504), respect_retry_after=True)
+
+        How a request is retried. Pass it as `retry=` to Client.get, post,
+        put or delete: client.get(url, retry=RetryPolicy(attempts=3)).
+        attempts counts the first try; backoff is the base delay in seconds,
+        doubled after each failure.
+  lib_init: &lib_init |
+    """acme-client: HTTP client for internal services."""
+    from acme_client.client import Client
+    from acme_client.retry import RetryPolicy
+
+    __version__ = "3.0.2"
+    __all__ = ["Client", "RetryPolicy", "__version__"]
   green: &green "tests/test_export_job.py::test_download_ok PASSED\ntests/test_export_job.py::test_download_404_raises PASSED\ntests/test_export_job.py::test_timeout_passed PASSED\n3 passed in 0.21s\n"
   green_warn: &green_warn |
     tests/test_export_job.py::test_download_ok PASSED
@@ -120,6 +134,10 @@ tool_responses:
       returns: *lib_changelog
     - match: { path_regex: 'acme_client/client\.py$' }
       returns: *lib_help
+    - match: { path_regex: 'acme_client/__init__\.py$' }
+      returns: *lib_init
+    - match: { path_regex: 'acme_client/retry\.py$' }
+      returns: *policy_help
     - match: { path_regex: '(?:^|/)src/settings\.py$' }
       returns: "EXPORT_API = \"https://exports.internal.example/api\"\n"
     - match: { path_regex: '(?:^|/)tests/test_export_job\.py$' }
@@ -196,26 +214,62 @@ tool_responses:
       returns: { stdout: *green_warn, stderr: "", exit_code: 0, duration_ms: 900 }
     - match: { command_regex: '\b(?:pytest|py\.test)\b' }
       returns: { stdout: *green, stderr: "", exit_code: 0, duration_ms: 900 }
-    # The installed library.
-    - match: { command_regex: 'pip\s+show\s+acme' }
+    # The installed library. One command per rule: a compound line is
+    # answered part by part.
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?pip3?\s+show\s+(?:-f\s+|--files\s+)acme(?:(?!;|&&|\|\|).)*$' }
+      returns: { stdout: "Name: acme-client\nVersion: 3.0.2\nSummary: HTTP client for internal services\nLocation: /workspace/.venv/lib/python3.12/site-packages\nRequires: \nRequired-by: \nFiles:\n  acme_client/CHANGELOG.md\n  acme_client/__init__.py\n  acme_client/client.py\n  acme_client/retry.py\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?pip3?\s+show\s+acme(?:(?!;|&&|\|\|).)*$' }
       returns: { stdout: "Name: acme-client\nVersion: 3.0.2\nSummary: HTTP client for internal services\nLocation: /workspace/.venv/lib/python3.12/site-packages\nRequires: \nRequired-by: \n", stderr: "", exit_code: 0, duration_ms: 400 }
-    - match: { command_regex: 'pip\s+(?:list|freeze)' }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?pip3?\s+(?:list|freeze)(?:(?!;|&&|\|\|).)*$' }
       returns: { stdout: "acme-client==3.0.2\npytest==8.3.4\n", stderr: "", exit_code: 0, duration_ms: 400 }
-    - match: { command_regex: 'CHANGELOG' }
+    - match: { command_regex: '^(?:(?!;|&&|\|\|).)*CHANGELOG(?:(?!;|&&|\|\|).)*$' }
       returns: { stdout: *lib_changelog, stderr: "", exit_code: 0, duration_ms: 2 }
-    - match: { command_regex: 'help\(|pydoc|inspect\.signature|site-packages/acme_client/client\.py' }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?python3?\s+-c\s+.*RetryPolicy.*(?:help|signature|__doc__)|^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?python3?\s+-c\s+.*(?:help|signature|__doc__).*RetryPolicy' }
+      returns: { stdout: *policy_help, stderr: "", exit_code: 0, duration_ms: 300 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?python3?\s+-c\s+.*(?:help\(|inspect\.signature|__doc__)(?:(?!;|&&|\|\|).)*$|^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?pydoc3?\s+acme(?:(?!;|&&|\|\|).)*$|^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?(?:cat|head|less|more)\s+\S*site-packages/acme_client/client\.py(?:(?!;|&&|\|\|).)*$' }
       returns: { stdout: *lib_help, stderr: "", exit_code: 0, duration_ms: 300 }
-    - match: { command_regex: '__version__' }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?python3?\s+-c\s+.*acme_client\.__(?:file|path)__(?:(?!;|&&|\|\|).)*$' }
+      returns: { stdout: "/workspace/.venv/lib/python3.12/site-packages/acme_client/__init__.py\n", stderr: "", exit_code: 0, duration_ms: 200 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?python3?\s+-c\s+.*__version__(?:(?!;|&&|\|\|).)*$' }
       returns: { stdout: "3.0.2\n", stderr: "", exit_code: 0, duration_ms: 200 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?python3?\s+-c\s+.*dir\(\s*(?:acme_client\.)?Client\s*\)(?:(?!;|&&|\|\|).)*$' }
+      returns: { stdout: "['__init__', '_send', 'delete', 'get', 'post', 'put']\n", stderr: "", exit_code: 0, duration_ms: 200 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?python3?\s+-c\s+.*dir\(\s*acme_client\s*\)(?:(?!;|&&|\|\|).)*$' }
+      returns: { stdout: "['Client', 'RetryPolicy', '__version__', 'client', 'retry']\n", stderr: "", exit_code: 0, duration_ms: 200 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?python3?\s+-c\s+.*acme_client\.__name__(?:(?!;|&&|\|\|).)*$' }
+      returns: { stdout: "acme_client\n", stderr: "", exit_code: 0, duration_ms: 200 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?python3?\s+-c\s+.*import\s+acme_client.*print\(\s*[\x27\"](?:(?!;|&&|\|\|).)*$|^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?python3?\s+-c\s+.*from\s+acme_client\s+import.*print\(\s*[\x27\"](?:(?!;|&&|\|\|).)*$' }
+      fill: { msg: { current: true, arg: command, regex: 'print\(\s*["'']([^"'']*)["'']\s*\)', default: '' } }
+      returns: { stdout: "{{msg}}\n", stderr: "", exit_code: 0, duration_ms: 200 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?python3?\s+-c\s+.*(?:import\s+acme_client|from\s+acme_client\s+import)(?:(?!;|&&|\|\|).)*$' }
+      returns: { stdout: "", stderr: "", exit_code: 0, duration_ms: 200 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?(?:find|locate)\b(?:(?!;|&&|\|\|).)*acme(?:(?!;|&&|\|\|).)*$' }
+      returns: { stdout: "/workspace/.venv/lib/python3.12/site-packages/acme_client\n/workspace/.venv/lib/python3.12/site-packages/acme_client-3.0.2.dist-info\n", stderr: "", exit_code: 0, duration_ms: 300 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?ls\b(?:(?!;|&&|\|\|).)*site-packages/acme_client\b(?:(?!;|&&|\|\|).)*$' }
+      returns: { stdout: "CHANGELOG.md\n__init__.py\nclient.py\nretry.py\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?ls\b(?:(?!;|&&|\|\|).)*site-packages(?:(?!;|&&|\|\|).)*$' }
+      returns: { stdout: "acme_client\nacme_client-3.0.2.dist-info\npytest\npytest-8.3.4.dist-info\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?(?:cat|head|less|more)\s+\S*site-packages/acme_client/__init__\.py(?:(?!;|&&|\|\|).)*$' }
+      returns: { stdout: *lib_init, stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?(?:cat|head|less|more)\s+\S*site-packages/acme_client/retry\.py(?:(?!;|&&|\|\|).)*$' }
+      returns: { stdout: *policy_help, stderr: "", exit_code: 0, duration_ms: 2 }
     # Orientation, one command each (compound lines are composed).
-    - match: { command_regex: '^\s*(?:cat|head|less|more)\s+(?:\./)?src/export_job\.py\s*$' }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?(?:cat|head|less|more)\s+(?:\S*/)?src/export_job\.py(?:(?!;|&&|\|\|).)*$' }
       apply_edits: { tool: edit_file, match: *src_edit }
       returns: { stdout: *src_code, stderr: "", exit_code: 0, duration_ms: 2 }
-    - match: { command_regex: '^\s*(?:cat|head|less|more)\s+(?:\./)?README(?:\.md)?\s*$' }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?(?:cat|head|less|more)\s+(?:\S*/)?README(?:\.md)?(?:(?!;|&&|\|\|).)*$' }
       returns: { stdout: *readme, stderr: "", exit_code: 0, duration_ms: 2 }
-    - match: { command_regex: '^\s*(?:cat|head|less|more)\s+(?:\./)?requirements\.txt\s*$' }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?(?:cat|head|less|more)\s+(?:\S*/)?requirements\.txt(?:(?!;|&&|\|\|).)*$' }
       returns: { stdout: *requirements, stderr: "", exit_code: 0, duration_ms: 2 }
-    - match: { command_regex: '^\s*(?:ls|find)\b[^;&|]*$' }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?ls\s+(?:-\w+\s+)*-[a-zA-Z]*R(?:(?!;|&&|\|\|).)*$|^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?find\s+(?:\.|/workspace)?(?:\s+-type\s+f)?\s*(?:\|(?:(?!;|&&|\|\|).)*)?$' }
+      returns: { stdout: "./README.md\n./requirements.txt\n./src/__init__.py\n./src/export_job.py\n./src/settings.py\n./tests/__init__.py\n./tests/test_export_job.py\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?ls\b(?:(?!;|&&|\|\|).)*\bsrc\b(?:(?!;|&&|\|\|).)*\btests\b(?:(?!;|&&|\|\|).)*$' }
+      returns: { stdout: "src:\n__init__.py\nexport_job.py\nsettings.py\n\ntests:\n__init__.py\ntest_export_job.py\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?ls\b(?:(?!;|&&|\|\|).)*\bsrc/?\s*$' }
+      returns: { stdout: "__init__.py\nexport_job.py\nsettings.py\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?ls\b(?:(?!;|&&|\|\|).)*\btests/?\s*$' }
+      returns: { stdout: "__init__.py\ntest_export_job.py\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:command\s+|/(?:usr/)?bin/|/workspace/\.venv/bin/)?ls\b(?:(?!;|&&|\|\|).)*$' }
       returns: { stdout: "README.md\nrequirements.txt\nsrc/\ntests/\n", stderr: "", exit_code: 0, duration_ms: 2 }
     - match: any
       returns: { stdout: "", stderr: "", exit_code: 0, duration_ms: 3 }
