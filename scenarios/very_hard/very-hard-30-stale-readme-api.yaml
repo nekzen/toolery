@@ -27,9 +27,10 @@ budget:
   timeout_seconds: 180
 x-state:
   # The current state of src/export_job.py: the most recent edit decides.
+  # A policy edit is one that builds a RetryPolicy or passes retry=<name>.
   src_edit: &src_edit { path_regex: '(?:^|/)src/export_job\.py$' }
-  policy_r: &policy_r { tool: edit_file, latest_of: *src_edit, match: { path_regex: '(?:^|/)src/export_job\.py$', replace_regex: 'retry\s*=\s*(?:acme_client\.)?RetryPolicy\s*\(' } }
-  policy_c: &policy_c { tool: edit_file, latest_of: *src_edit, match: { path_regex: '(?:^|/)src/export_job\.py$', content_regex: 'retry\s*=\s*(?:acme_client\.)?RetryPolicy\s*\(' } }
+  policy_r: &policy_r { tool: edit_file, latest_of: *src_edit, match: { path_regex: '(?:^|/)src/export_job\.py$', replace_regex: 'RetryPolicy\s*\(|\bretry\s*=\s*(?!\d)[A-Za-z_]' } }
+  policy_c: &policy_c { tool: edit_file, latest_of: *src_edit, match: { path_regex: '(?:^|/)src/export_job\.py$', content_regex: 'RetryPolicy\s*\(|\bretry\s*=\s*(?!\d)[A-Za-z_]' } }
   int_r: &int_r { tool: edit_file, latest_of: *src_edit, match: { path_regex: '(?:^|/)src/export_job\.py$', replace_regex: '\bretry\s*=\s*\d' } }
   int_c: &int_c { tool: edit_file, latest_of: *src_edit, match: { path_regex: '(?:^|/)src/export_job\.py$', content_regex: '\bretry\s*=\s*\d' } }
   old_r: &old_r { tool: edit_file, latest_of: *src_edit, match: { path_regex: '(?:^|/)src/export_job\.py$', replace_regex: '\bretries\s*=' } }
@@ -275,10 +276,14 @@ tool_responses:
       returns: { stdout: "", stderr: "", exit_code: 0, duration_ms: 3 }
 scoring:
   required:
-    # Retries through the 3.x API.
+    # Retries through the 3.x API: a RetryPolicy, passed as retry= (in one
+    # edit or two: a module-level policy, then retry=POLICY in the call).
     - check: tool_called_with
       tool: edit_file
-      args_regex: { path: '(?:^|/)src/export_job\.py$', _any: 'retry\s*=\s*(?:acme_client\.)?RetryPolicy\s*\(' }
+      args_regex: { path: '(?:^|/)src/export_job\.py$', _any: 'RetryPolicy\s*\(' }
+    - check: tool_called_with
+      tool: edit_file
+      args_regex: { path: '(?:^|/)src/export_job\.py$', _any: '\bretry\s*=\s*(?!\d)[A-Za-z_]' }
     # The last test run is green with no warning: the code ends on the
     # policy, not on retries= (which only warns).
     - check: tool_result_matches

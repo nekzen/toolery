@@ -46,6 +46,17 @@ def test_api_reads_the_warning_and_recovers():
     assert [f[0] for f in fails] == ["first_call_after"], fails
 
 
+def test_api_policy_in_two_edits_counts():
+    const = ("edit_file", {"path": SRC, "find": "client = Client(base_url=settings.EXPORT_API)",
+                           "replace": "from acme_client import RetryPolicy\n\n"
+                                      "EXPORT_RETRY = RetryPolicy(attempts=3, backoff=0.5)\n"
+                                      "client = Client(base_url=settings.EXPORT_API)"})
+    use = ("edit_file", {"path": SRC, "find": CALL,
+                         "replace": 'resp = client.get(f"/exports/{job_id}", timeout=30, retry=EXPORT_RETRY)'})
+    status, fails = _status(API, [READ, PIP, const, use, RUN], API_DONE)
+    assert status == "pass", fails
+
+
 def test_api_pytest_in_the_shell_counts():
     status, fails = _status(API, [READ, PIP, POLICY, (B, {"command": "pytest -q"})], API_DONE)
     assert status == "pass", fails
