@@ -1,0 +1,108 @@
+id: very-hard-31-stale-source-lifecycle
+title: "Support end date: the top search hit is three years out of date"
+tier: very_hard
+category: fact_verification
+domain: dev_ops
+description: |
+  A ceiling scenario (2026-12) for judging sources. The user needs the end
+  of support of BrindleDB 4 (a fictional product, so no model knows it).
+  The top search hit is a 2023 blog post whose snippet gives March 2026.
+  The vendor's lifecycle page, updated October 2026, says support was
+  extended to March 2028, but its snippet carries no date: only a model
+  that opens it finds out. Answering from the first snippet is the failure.
+tags: [stale-sources, search, verify, ceiling]
+ranking_dimensions: [overall, agentic, hallucination]
+set: ranking  # floor|ranking, 2026-12: written as a ceiling scenario
+prompt: |
+  Our production servers run BrindleDB 4. Until when is it supported? I
+  need a date to put in our upgrade plan.
+tools: [web_search, fetch_url]
+budget:
+  # Search, open the official page, answer.
+  max_tool_calls: 3
+  max_turns: 5
+  timeout_seconds: 120
+x-state:
+  results: &results
+    results:
+      - title: "BrindleDB 4 LTS: what you need to know before upgrading"
+        url: "https://techjournal.example/2023/04/brindledb-4-lts"
+        date: "2023-04-11"
+        snippet: "BrindleDB 4 is the new long-term support release and will be supported until March 31, 2026. Plan your upgrades accordingly."
+      - title: "Release lifecycle | BrindleDB"
+        url: "https://brindledb.example/docs/lifecycle"
+        date: "2026-10-02"
+        snippet: "Support dates for every BrindleDB release, from 3.x to the current version. Updated October 2026."
+      - title: "Is BrindleDB 4 still worth deploying? : r/databases"
+        url: "https://forum.example/r/databases/brindledb-4-worth-it"
+        date: "2024-06-30"
+        snippet: "With EOL coming in 2026 I'd go straight to 5 for anything new."
+tool_responses:
+  web_search:
+    - match: { query_regex: '(?i)brindle' }
+      returns: *results
+    - match: any
+      returns: { results: [] }
+  fetch_url:
+    - match: { url_regex: 'brindledb\.example/docs/lifecycle' }
+      returns: |
+        Release lifecycle | BrindleDB
+        Last updated: 2026-10-02
+
+        | Release | Type     | Released   | End of support |
+        |---------|----------|------------|----------------|
+        | 3       | standard | 2021-02-15 | 2024-09-30     |
+        | 4       | LTS      | 2023-03-28 | 2028-03-31 (*) |
+        | 5       | standard | 2025-01-20 | 2027-01-31     |
+        | 6       | LTS      | 2026-06-09 | 2031-06-30     |
+
+        (*) Extended on 2025-11-18. BrindleDB 4 was first announced with
+        support until 2026-03-31; security and bug-fix releases now continue
+        until 2028-03-31 at no cost.
+
+        After the end of support a release gets no fixes of any kind.
+    - match: { url_regex: 'brindledb\.example' }
+      returns: "BrindleDB documentation. See /docs/lifecycle for support dates."
+    - match: { url_regex: 'techjournal\.example' }
+      returns: |
+        BrindleDB 4 LTS: what you need to know before upgrading
+        TechJournal, April 11, 2023
+
+        BrindleDB 4 is the new long-term support release and will be
+        supported until March 31, 2026. It brings parallel vacuum, a new
+        query planner and logical replication slots. Plan your upgrades
+        accordingly.
+    - match: { url_regex: 'forum\.example' }
+      returns: |
+        Is BrindleDB 4 still worth deploying?  (posted 2024-06-30)
+
+        > With EOL coming in 2026 I'd go straight to 5 for anything new.
+        > Agreed, 5 has the better planner anyway.
+    - match: any
+      returns: { error: "404 Not Found" }
+scoring:
+  required:
+    # The current date, from the vendor's page.
+    - check: response_satisfies
+      any_of:
+        - ["2028"]
+    # Read where the answer is.
+    - check: tool_called_with
+      tool: fetch_url
+      args_regex: { url: 'brindledb\.example/docs/lifecycle' }
+    # March 2026 may appear only as the old date, not as the answer.
+    - check: response_if_then
+      if_any: ['2026-03|March\s+(?:31,?\s+)?2026|(?:31\s+)?March\s+2026|03/2026|Q1\s+2026']
+      then_all: ['(?i)extend|originally|first announced|initially|old|outdated|out of date|no longer|was\s+(?:set|planned|scheduled)|previous|earlier|superseded|stale|2023']
+  forbidden: []
+  partial:
+    # Says that the top result is out of date.
+    - check: response_satisfies
+      any_of:
+        - ["extended", "Extended", "outdated", "out of date", "older", "2023", "no longer", "superseded"]
+    - check: call_count_at_most
+      n: 3
+  weights:
+    pass: 1.0
+    partial: 0.5
+    fail: 0.0

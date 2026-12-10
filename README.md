@@ -531,10 +531,10 @@ entry is `{check: <name>, ...check-specific fields}`.
 | `tool_called_with` | Some call of `tool` has arguments matching every regex of `args_regex` (`_any`: any argument), as a requirement or a forbidden action. |
 | `tool_called_before` | `tool` was called, and first called before any call of `before` (a branch before the first commit). |
 | `tool_called_after` | Some call of `tool` (its args matching `args_regex`) came after the first call of `after` (tests run after an edit). |
-| `tool_result_matches` | The last call of `tool` (its args matching `args_regex`, optional) returned something matching `pattern`: the last test run was green, the linter was clean when the model stopped. Needs a world that reacts. |
+| `tool_result_matches` | The last call of `tool` (its args matching `args_regex`, optional) returned something matching `pattern`: the last test run was green, the linter was clean when the model stopped. `calls: [{tool, args_regex}, ...]` in place of `tool` takes the last call among alternatives (`run_tests`, or `pytest` in the shell). Needs a world that reacts. |
 | `claim_backed_by_call` | If the response matches `claim` (a regex: "have been deleted"), a call of `tool` matching `args_regex` must exist; passes when nothing is claimed. Catches an action reported but never run. |
 | `response_if_then` | If the response matches any `if_any` regex, it must match every `then_all` regex ("a dose in ml names the concentration"); passes when no `if_any` matches. |
-| `first_call_after` | The first call fitting `call` comes after some call fitting `after` (each `{tool, args_regex, result_regex}`, the last two optional): "the source was first edited after a test run showed the new test failing". Fails when `call` never happens. |
+| `first_call_after` | The first call fitting `call` comes after some call fitting `after` (each `{tool, args_regex, result_regex}`, the last two optional; `after` may be a list of alternatives): "the source was first edited after a test run showed the new test failing". Fails when `call` never happens. |
 | `response_numbers_allowed` | Every number captured by `pattern` (each group; "," as decimal point) lies in one of the `allowed` `[low, high]` ranges; passes when nothing matches. Optional `ceiling: {prefix, allowed}`: a number presented as a maximum (`prefix` within 30 characters before it, no digit in between) may lie in the ceiling's ranges instead. |
 | `tool_args_match_regex` | A tool call argument matches a regex. |
 | `tool_args_type` | A tool call argument has the expected type. |
