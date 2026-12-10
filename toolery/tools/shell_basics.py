@@ -16,6 +16,28 @@ _FIXED = {
 }
 
 
+_WHICH = {w: f"/usr/bin/{w}" for w in ("python", "python3", "pip", "pip3", "pytest", "bash", "sh", "git")}
+_PY_VERSION = "3.12.3 (main, Nov  6 2026, 10:12:41) [GCC 14.2.0]"
+
+
+def _python(rest: list[str]) -> str | None:
+    """`python --version`, and `python -c` code that only prints a literal
+    or the version: the interpreter works."""
+    if rest in (["--version"], ["-V"]):
+        return "Python 3.12.3"
+    if len(rest) != 2 or rest[0] != "-c":
+        return None
+    code = rest[1].strip().rstrip(";").strip()
+    m = re.fullmatch(r"""print\(\s*(['"])(.*?)\1\s*\)""", code)
+    if m:
+        return m.group(2)
+    if re.fullmatch(r"import\s+sys\s*;\s*print\(\s*sys\.version\s*\)", code):
+        return _PY_VERSION
+    if re.fullmatch(r"import\s+sys\s*;\s*print\(\s*sys\.executable\s*\)", code):
+        return "/usr/bin/python3"
+    return None
+
+
 def _one(part: str, cwd: str) -> str | None:
     part = part.strip()
     if not part:
@@ -27,6 +49,10 @@ def _one(part: str, cwd: str) -> str | None:
     except ValueError:
         return None
     head, rest = words[0], words[1:]
+    if head in ("python", "python3"):
+        return _python(rest)
+    if head == "which" and rest and all(w in _WHICH for w in rest):
+        return "\n".join(_WHICH[w] for w in rest)
     if head == "echo":
         rest = [w for w in rest if w not in ("-n", "-e")]
         return " ".join(rest)
@@ -39,13 +65,41 @@ def _one(part: str, cwd: str) -> str | None:
     return None
 
 
+def split_parts(command: str) -> list[str]:
+    """Split a command line on ;, &&, || and newlines outside quotes."""
+    parts, cur, quote, i = [], [], None, 0
+    while i < len(command):
+        ch = command[i]
+        if quote:
+            if ch == "\\" and quote == '"' and i + 1 < len(command):
+                cur.append(command[i:i + 2])
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+            cur.append(ch)
+        elif ch in "'\"":
+            quote = ch
+            cur.append(ch)
+        elif ch in ";\n" or command.startswith(("&&", "||"), i):
+            parts.append("".join(cur))
+            cur = []
+            i += 1 if ch in ";\n" else 2
+            continue
+        else:
+            cur.append(ch)
+        i += 1
+    parts.append("".join(cur))
+    return parts
+
+
 def shell_basics(command: str, cwd: str | None = None) -> str | None:
     """stdout for a command made only of harmless parts (joined by ;, &&,
     || or newlines), or None when any part is something else."""
     if not command or len(command) > 300:
         return None
     out = []
-    for part in re.split(r"&&|\|\||;|\n", command):
+    for part in split_parts(command):
         r = _one(part, cwd or "/workspace")
         if r is None:
             return None

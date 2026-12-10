@@ -108,7 +108,8 @@ class ToolResponseRule(BaseModel):
     # name or a list of names) of
     # the most recent matching call where it is found, in place of
     # {{placeholder}} in `returns` (a string, or a dict's string values):
-    # the test run names the test the model wrote.
+    # the test run names the test the model wrote. `current: true` searches
+    # the call being answered instead (no `tool` needed).
     fill: dict | None = None
     # A working calculator: evaluate the `arg` argument as arithmetic
     # (+ - * / // % **, parentheses, sqrt, log, exp, sin, cos, tan, pi, e)

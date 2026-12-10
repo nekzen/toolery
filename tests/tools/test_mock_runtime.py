@@ -292,3 +292,9 @@ def test_fill_names_what_the_model_wrote():
     assert rt.respond("run_tests", {})[0] == "t.py::test_new FAILED"
     rt.respond("edit_file", {"path": "t.py", "content": "def test_old():\n    pass\n\ndef test_three():\n    pass\n"})
     assert rt.respond("run_tests", {})[0] == "t.py::test_three FAILED"
+
+
+def test_fill_current_reads_the_call_being_answered():
+    rt = _bash([{"match": {"command_regex": r"print\("}, "returns": {"stdout": "{{msg}}\n", "exit_code": 0},
+                 "fill": {"msg": {"current": True, "arg": "command", "regex": r"print\('([^']*)'\)"}}}])
+    assert _out(rt, "python3 -c \"import x; print('ok')\"") == "ok\n"

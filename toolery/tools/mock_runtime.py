@@ -7,7 +7,7 @@ from typing import Any
 from toolery.core.argmatch import arg_equals
 from toolery.core.models import Scenario, ToolResponseRule
 from toolery.tools.arith import safe_eval
-from toolery.tools.shell_basics import SHELL_TOOLS, shell_basics
+from toolery.tools.shell_basics import SHELL_TOOLS, shell_basics, split_parts
 
 
 def _rule_key(rule: ToolResponseRule) -> str:
@@ -117,7 +117,7 @@ class MockToolRuntime:
         return (value, kind)
 
     def _compose(self, tool_name, args, command, rules, global_idx, m_indices, prior):
-        parts = [p for p in _re.split(r"&&|\|\||;|\n", command) if p.strip()]
+        parts = [p for p in split_parts(command) if p.strip()]
         if len(parts) < 2 or len(command) > 400:
             return None
         key = SHELL_TOOLS[tool_name]
@@ -193,7 +193,7 @@ class MockToolRuntime:
                 return ({"result": value}, "json")
             value, kind = self._render(rule)
             if rule.fill:
-                value = self._fill(rule.fill, value)
+                value = self._fill(rule.fill, value, args)
             if rule.match == "any" and not rule.when:
                 return (value, "catchall")
             return (value, kind)
@@ -201,13 +201,15 @@ class MockToolRuntime:
 
     _PAIRS = (("find", "replace"), ("old_string", "new_string"), ("old_str", "new_str"))
 
-    def _fill(self, spec: dict, value: Any) -> Any:
+    def _fill(self, spec: dict, value: Any, args: dict) -> Any:
         subs = {}
         for name, f in spec.items():
             probe = ToolResponseRule(match=f.get("match", "any"))
             found = f.get("default", name)
-            for tool, a in reversed(self._history):
-                if tool != f["tool"] or not _args_match(probe, a):
+            # `current: true` reads the call being answered, not earlier ones.
+            pool = [(f.get("tool"), args)] if f.get("current") else reversed(self._history)
+            for tool, a in pool:
+                if not f.get("current") and (tool != f["tool"] or not _args_match(probe, a)):
                     continue
                 names = f["arg"] if isinstance(f["arg"], list) else [f["arg"]]
                 m = _re.search(f["regex"], "\n".join(str(a.get(n, "")) for n in names))

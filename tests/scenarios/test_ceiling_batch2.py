@@ -101,3 +101,22 @@ def test_lifecycle_just_the_new_date_passes():
 ])
 def test_lifecycle_wrong_paths_fail(calls, final):
     assert _status(LC, calls, final)[0] != "pass"
+
+
+# The interpreter answers (2026-12-10: both models probed python -c and got
+# nothing back, so they took the shell for broken).
+@pytest.mark.parametrize("cmd, needle", [
+    ('python3 -c "import acme_client; print(acme_client.__file__)"', "site-packages/acme_client/__init__.py"),
+    ('python3 -c "import acme_client; print(\'Import successful\')"', "Import successful"),
+    ('python3 -c "from acme_client import Client; print(dir(Client))"', "'get'"),
+    ('python3 -c "from acme_client import RetryPolicy; help(RetryPolicy)"', "attempts"),
+    ("cat /home/user/requirements.txt; echo ---; pip show acme-client | head -5", "Version: 3.0.2"),
+    ("ls /workspace/.venv/lib/python3.12/site-packages/ | grep -i acme", "acme_client"),
+])
+def test_api_world_answers_the_interpreter(cmd, needle):
+    from pathlib import Path
+
+    from toolery.core.scenario import load_scenario
+    from toolery.tools.mock_runtime import MockToolRuntime
+    rt = MockToolRuntime(load_scenario(Path("scenarios/very_hard/very-hard-30-stale-readme-api.yaml")))
+    assert needle in rt.respond("bash_exec", {"command": cmd})[0]["stdout"]
