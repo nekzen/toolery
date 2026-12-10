@@ -517,6 +517,12 @@ tool_responses:
       returns: "1 failed, 4 passed"
 ```
 
+A rule with `writes: {path: content}` leaves files behind once it has
+answered: a script that says "wrote reports/x.csv" makes that file appear in
+`files:`. In written content, `{{= expr}}` is computed (two decimals), and
+`fill` placeholders apply first. Compound shell lines honour `&&` and `||`
+by exit code (`test -f x && echo yes || echo no`).
+
 A rule with `evaluate: <arg>` is a working calculator: it computes that
 argument as plain arithmetic (`+ - * / // % **`, `^`, parentheses, `sqrt`,
 `log`, `exp`, trigonometry, `pi`, `e`) and returns `{"result": value}`; the

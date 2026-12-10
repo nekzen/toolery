@@ -379,6 +379,11 @@ class FS:
         head, args = w[0], w[1:]
         if head == "cd":
             return "", "", 0
+        if head in ("test", "[") and len(args) >= 2 and args[0] in ("-f", "-e", "-d", "-s", "-r"):
+            p = norm(args[1])
+            hit = {"-d": self.is_dir(p), "-s": bool(self.files.get(p))}.get(
+                args[0], p in self.files or (args[0] == "-e" and self.is_dir(p)))
+            return "", "", 0 if hit else 1
         if head in ("cat", "bat", "less", "more"):
             return self.cat(args)
         if head in ("head", "tail"):

@@ -40,6 +40,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tree, grep, wc, file, git ls-files/show, pipes, xargs, for/while loops)
   with the model's edits applied, so worlds stop missing plausible
   commands. very-hard-32 and very-hard-33 use it.
+- Mock runtime: `writes: {path: content}` on a rule puts the files it
+  reports writing in the virtual filesystem (`{{= expr}}` computed);
+  `&&`/`||` follow exit codes; `test`/`[ -f ]` answer from `files:`.
+  very-hard-33's report now exists after the script runs.
 - Mock runtime: a compound shell command (`pwd; ls -la && cat db.sh`)
   that only a catch-all would answer is answered part by part and joined,
   as a shell would; parts no rule knows get the catch-all's answer.

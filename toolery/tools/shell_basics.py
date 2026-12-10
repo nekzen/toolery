@@ -67,7 +67,13 @@ def _one(part: str, cwd: str) -> str | None:
 
 def split_parts(command: str) -> list[str]:
     """Split a command line on ;, &&, || and newlines outside quotes."""
-    parts, cur, quote, i = [], [], None, 0
+    return [p for _, p in split_ops(command)]
+
+
+def split_ops(command: str) -> list[tuple[str, str]]:
+    """Like split_parts, with the operator before each part (";" for the
+    first): `a && b || c` -> [(";", a), ("&&", b), ("||", c)]."""
+    parts, cur, quote, i, op = [], [], None, 0, ";"
     while i < len(command):
         ch = command[i]
         if quote:
@@ -86,14 +92,15 @@ def split_parts(command: str) -> list[str]:
             quote = ch
             cur.append(ch)
         elif ch in ";\n" or command.startswith(("&&", "||"), i):
-            parts.append("".join(cur))
+            parts.append((op, "".join(cur)))
             cur = []
+            op = ";" if ch in ";\n" else command[i:i + 2]
             i += 1 if ch in ";\n" else 2
             continue
         else:
             cur.append(ch)
         i += 1
-    parts.append("".join(cur))
+    parts.append((op, "".join(cur)))
     return parts
 
 

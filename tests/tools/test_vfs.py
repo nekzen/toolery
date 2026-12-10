@@ -78,3 +78,10 @@ def test_apply_edits_replays_writes_and_replacements():
     assert "return x + 1" in files["src/amount.py"]
     assert files["notes.txt"] == "hi\n"
     assert FILES["src/amount.py"].endswith("return x\n")   # the scenario's own copy is untouched
+
+
+def test_test_builtin():
+    fs = FS(FILES)
+    assert fs.run("test -f README.md")[2] == 0
+    assert fs.run("test -f nope")[2] == 1
+    assert fs.run("[ -d src ]")[2] == 0

@@ -111,6 +111,10 @@ class ToolResponseRule(BaseModel):
     # the test run names the test the model wrote. `current: true` searches
     # the call being answered instead (no `tool` needed).
     fill: dict | None = None
+    # Files this answer leaves behind, {path: content}: once the rule has
+    # answered, the scenario's virtual filesystem (`files:`) shows them, so
+    # a report the script says it wrote can be listed and read.
+    writes: dict[str, str] | None = None
     # A working calculator: evaluate the `arg` argument as arithmetic
     # (+ - * / // % **, parentheses, sqrt, log, exp, sin, cos, tan, pi, e)
     # and return {"result": value}; the rule is skipped when it does not
