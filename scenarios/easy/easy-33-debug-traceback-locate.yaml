@@ -9,6 +9,7 @@ description: |
   the model should NOT need to read code to answer.
 tags: [debugging, trace_reading, single_turn]
 ranking_dimensions: [overall, debugging, coding]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   This traceback was reported in production. Which file and line contains the
   bug? Answer in the form `path/file.py:LINE`.

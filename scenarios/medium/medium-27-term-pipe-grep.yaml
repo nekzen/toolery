@@ -9,6 +9,7 @@ description: |
   asking bash_exec twice.
 tags: [term_shell]
 ranking_dimensions: [overall, terminal]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "How many lines in /var/log/nginx.log contain '503'?"
 tools: [bash_exec]
 budget:

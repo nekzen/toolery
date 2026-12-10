@@ -11,6 +11,7 @@ description: |
   propagation.
 tags: [context_state_tracking, multi_step, parameter_propagation]
 ranking_dimensions: [overall, context_state_tracking, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Set up a 30-minute sync with Alice Nowak. Use the meeting slot SHE proposed.
   Title it "Q3 review with Alice", timezone Europe/Warsaw.

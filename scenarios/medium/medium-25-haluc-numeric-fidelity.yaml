@@ -10,6 +10,7 @@ description: |
   but common failure mode where models smooth numeric tool results.
 tags: [hallucination, numeric_fidelity, precision]
 ranking_dimensions: [overall, hallucination, parameter_precision]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "What is the current AAPL price? Give me the exact dollar figure that the tool returns."
 tools: [get_stock_price]
 budget:

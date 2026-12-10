@@ -9,6 +9,7 @@ description: |
   tool calls (no copy/paste mistakes).
 tags: [state_tracking, chain]
 ranking_dimensions: [overall, agentic, context_state_tracking]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Look up my current portfolio positions. For any position whose quantity is greater
   than 100 shares, fetch the current stock price and tell me the dollar exposure

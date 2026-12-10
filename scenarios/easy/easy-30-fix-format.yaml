@@ -8,6 +8,7 @@ description: |
   URL". Model must retry with absolute https:// URL.
 tags: [retry, http]
 ranking_dimensions: [overall, parameter_precision, error_recovery]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Fetch the current service status from /healthz on host api.acme.com."
 tools: [http_get]
 budget:

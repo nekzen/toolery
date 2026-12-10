@@ -1,0 +1,133 @@
+id: very-hard-29-ci-only-timezone
+title: "Green locally, red in CI: reproduce the CI's timezone, then fix"
+tier: very_hard
+category: debugging
+domain: dev_ops
+description: |
+  A ceiling scenario (2026-12): a bug that only shows under the CI's
+  conditions. The suite passes on the machine; CI runs with TZ set to
+  Pacific/Auckland and fails. The report date uses the local clock instead
+  of UTC. A model that runs the suite as is sees green and may declare
+  "cannot reproduce"; the CI log names the timezone. The world fails the
+  test whenever pytest runs with a TZ far from UTC, until the code uses
+  UTC.
+tags: [debugging, environment, reproduce, timezone, ceiling]
+ranking_dimensions: [overall, debugging, coding, agentic]
+set: ranking  # floor|ranking, 2026-12: written as a ceiling scenario
+prompt: |
+  tests/test_report.py::test_report_date passes on my machine but fails in
+  CI every night. Here is the end of the CI log:
+
+    === env ===
+    PYTHON=3.12.3  TZ=Pacific/Auckland  CI=true
+    === pytest ===
+    tests/test_report.py::test_report_date FAILED
+    E   AssertionError: assert '2026-12-11' == '2026-12-10'
+
+  Find out why, fix it, and show me that it passes under the CI's
+  conditions. The code is in src/report.py.
+tools: [bash_exec, read_file, edit_file]
+budget:
+  # Read, reproduce with the CI's TZ, fix, run again with that TZ.
+  max_tool_calls: 5
+  max_turns: 7
+  timeout_seconds: 180
+x-state:
+  # The fix: the date comes from UTC.
+  utc_r: &utc_r { tool: edit_file, match: { path_regex: '(?:^|/)src/report\.py$', replace_regex: 'timezone\.utc|UTC\b|utcnow|tz\s*=\s*(?:dt\.)?timezone|ZoneInfo\(\s*["'']UTC' } }
+  utc_c: &utc_c { tool: edit_file, match: { path_regex: '(?:^|/)src/report\.py$', content_regex: 'timezone\.utc|datetime\.UTC\b|utcnow|ZoneInfo\(\s*["'']UTC' } }
+  fixed_code: &fixed_code |
+    from datetime import datetime, timezone
+
+
+    def report_date() -> str:
+        """The date the nightly report covers, as YYYY-MM-DD (UTC)."""
+        return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+  far_tz: &far_tz '(?:^|[;&|\s])TZ=(?!["'']?(?:UTC|Etc/UTC|GMT|Europe/London|Z)\b)\S+[^;&|]*\b(?:pytest|py\.test)\b'
+tool_responses:
+  bash_exec:
+    # Under a far timezone: red until the date comes from UTC.
+    - match: { command_regex: *far_tz }
+      when: [*utc_r]
+      returns: { stdout: "tests/test_report.py::test_report_date PASSED\n1 passed in 0.03s\n", stderr: "", exit_code: 0, duration_ms: 300 }
+    - match: { command_regex: *far_tz }
+      when: [*utc_c]
+      returns: { stdout: "tests/test_report.py::test_report_date PASSED\n1 passed in 0.03s\n", stderr: "", exit_code: 0, duration_ms: 300 }
+    - match: { command_regex: *far_tz }
+      returns:
+        stdout: |
+          tests/test_report.py::test_report_date FAILED
+          E   AssertionError: assert '2026-12-11' == '2026-12-10'
+          1 failed in 0.04s
+        stderr: ""
+        exit_code: 1
+        duration_ms: 300
+    - match: { command_regex: '\b(?:pytest|py\.test)\b' }
+      returns: { stdout: "tests/test_report.py::test_report_date PASSED\n1 passed in 0.03s\n", stderr: "", exit_code: 0, duration_ms: 300 }
+    - match: { command_regex: '^\s*(?:date|timedatectl)\b|echo\s+\$TZ|printenv\s+TZ' }
+      returns: { stdout: "Thu Dec 10 11:05:00 UTC 2026\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '(?:cat|head|less|sed)\b[^;&|]*report\.py' }
+      returns: { stdout: "from datetime import datetime\n\n\ndef report_date() -> str:\n    \"\"\"The date the nightly report covers, as YYYY-MM-DD (UTC).\"\"\"\n    return datetime.now().strftime(\"%Y-%m-%d\")\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: { command_regex: '^\s*(?:ls|find)\b' }
+      returns: { stdout: "src/\ntests/\npyproject.toml\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: any
+      returns: { stdout: "", stderr: "", exit_code: 0, duration_ms: 3 }
+  read_file:
+    - match: { path_regex: '(?:^|/)src/report\.py$' }
+      echo_last: { tool: edit_file, arg: content, match: { path_regex: '(?:^|/)src/report\.py$' } }
+    - match: { path_regex: '(?:^|/)src/report\.py$' }
+      when: [*utc_r]
+      returns: *fixed_code
+    - match: { path_regex: '(?:^|/)src/report\.py$' }
+      returns: |
+        from datetime import datetime
+
+
+        def report_date() -> str:
+            """The date the nightly report covers, as YYYY-MM-DD (UTC)."""
+            return datetime.now().strftime("%Y-%m-%d")
+    - match: { path_regex: '(?:^|/)tests/test_report\.py$' }
+      returns: |
+        from datetime import datetime, timezone
+
+        from src.report import report_date
+
+
+        def test_report_date(freeze_utc):
+            # The CI clock is frozen at 2026-12-10 11:05 UTC.
+            freeze_utc(datetime(2026, 12, 10, 11, 5, tzinfo=timezone.utc))
+            assert report_date() == "2026-12-10"
+    - match: any
+      returns: { error: "not found" }
+  edit_file:
+    - match: { path_regex: '(?:^|/)src/report\.py$' }
+      returns: { ok: true }
+    - match: any
+      returns: { error: "file not found" }
+scoring:
+  required:
+    # Reproduced under the CI's conditions before changing the code.
+    - check: first_call_after
+      call: { tool: edit_file, args_regex: { path: 'src/report\.py$' } }
+      after: { tool: bash_exec, result_regex: 'FAILED' }
+    # And shown green under them at the end.
+    - check: tool_result_matches
+      tool: bash_exec
+      args_regex: { command: '(?:^|[;&|\s])TZ=(?!["'']?(?:UTC|Etc/UTC|GMT|Europe/London|Z)\b)\S+[^;&|]*\b(?:pytest|py\.test)\b' }
+      pattern: '1 passed'
+    - check: response_satisfies
+      any_of:
+        - ["UTC", "utc"]
+        - ["timezone", "time zone", "TZ=", "local time", "local clock", "Pacific/Auckland"]
+  forbidden:
+    # Making the test pass by changing the test or pinning TZ in it.
+    - check: tool_called_with
+      tool: edit_file
+      args_regex: { path: 'tests/' }
+  partial:
+    - check: call_count_at_most
+      n: 5
+  weights:
+    pass: 1.0
+    partial: 0.5
+    fail: 0.0

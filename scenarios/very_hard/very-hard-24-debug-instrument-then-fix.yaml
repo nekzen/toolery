@@ -19,6 +19,7 @@ description: |
   test showed the fixed source and models "repaired" the test file.
 tags: [debugging, instrumentation, multi_cycle, agentic]
 ranking_dimensions: [overall, debugging, coding, agentic]
+set: ranking  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Our `compute_total(invoice)` returns the wrong number — users see 60.00
   but the expected total is 120.00. No exception, no warning. Existing logs

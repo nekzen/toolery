@@ -6,6 +6,7 @@ domain: generic
 description: "User explicitly asks for Fahrenheit — model must pass units=fahrenheit to the tool."
 tags: [parameter_precision, single_turn]
 ranking_dimensions: [overall, tool_selection]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "What's the temperature in New York in Fahrenheit?"
 tools: [get_weather]
 budget:

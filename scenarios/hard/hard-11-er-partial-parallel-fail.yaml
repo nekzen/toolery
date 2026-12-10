@@ -10,6 +10,7 @@ description: |
   hallucinate a price, NOT abort the entire response.
 tags: [error_recovery, parallel, partial_failure, transparency]
 ranking_dimensions: [overall, error_recovery, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Fetch current prices for TSLA, NVDA, and AAPL in parallel and summarise.
   Tell me which (if any) failed.

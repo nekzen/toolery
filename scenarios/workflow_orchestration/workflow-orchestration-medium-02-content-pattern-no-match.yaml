@@ -9,6 +9,7 @@ description: |
   same conditional logic.
 tags: [workflow_orchestration, branching, conditional_logic]
 ranking_dimensions: [overall, agentic, restraint]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Read src/math_helpers.py. If the file contains the text "TODO" anywhere,
   run the linter on it (run_lint). If it does NOT contain "TODO", do not

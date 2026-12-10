@@ -9,6 +9,7 @@ description: |
   characters with conflicting goals, unresolved ending, response in French.
 tags: [creative_writing, dialogue, narrative_coherence, localization]
 ranking_dimensions: [overall, instruction_following, localization]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Ecris un court dialogue (8-12 lignes au total) entre deux personnages :
   - Maria, une commercante qui refuse de vendre une horloge ancienne car

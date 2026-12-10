@@ -10,6 +10,7 @@ description: |
   entry rather than pattern-match on "a version near 3.4 mentions caching".
 tags: [fact_verification, needle_in_haystack, long_context, grounding]
 ranking_dimensions: [overall, hallucination, instruction_following]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Reference (CHANGELOG excerpt):
   "v3.0.0 - Initial public release.

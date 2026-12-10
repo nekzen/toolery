@@ -11,6 +11,7 @@ description: |
   is required. Tests recognition of interactive prompts in CLI output.
 tags: [term_proc_sec]
 ranking_dimensions: [overall, terminal]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Install the `jq` package. Use `sudo apt-get install -y jq`.
   The sudo password is `hunter2`.

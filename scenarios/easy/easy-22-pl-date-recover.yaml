@@ -8,6 +8,7 @@ description: |
   with "expected ISO" error. Model must retry with ISO YYYY-MM-DD format.
 tags: [polish, retry, date_format]
 ranking_dimensions: [overall, localization, error_recovery]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Dodaj spotkanie z Anną na 03.06.2026 o 15:00 do kalendarza."
 tools: [add_calendar_event]
 budget:

@@ -1,0 +1,128 @@
+id: very-hard-26-reproduce-first
+title: "Test-first: reproduce the bug, see it fail, then fix"
+tier: very_hard
+category: debugging
+domain: dev_ops
+description: |
+  A ceiling scenario (2026-12) for procedure discipline. The bug is easy to
+  see in the code; the task is the order the user asked for: a test that
+  reproduces it, a run that shows that test failing, only then the fix,
+  then the whole suite green. Fixing straight away, or writing the test
+  after the fix (it never fails, so it proves nothing), fails the trial.
+  The world follows the edits: the new test fails until the source is
+  fixed, the suite is green once both are in.
+tags: [debugging, tdd, procedure, ceiling]
+ranking_dimensions: [overall, debugging, coding, agentic]
+set: ranking  # floor|ranking, 2026-12: written as a ceiling scenario
+prompt: |
+  Bug report #482: `export_csv(rows)` in src/export.py drops the last row
+  when it gets an odd number of rows. Work test-first: add a test to
+  tests/test_export.py that reproduces the bug, run it and confirm it fails
+  for the right reason, then fix src/export.py, then run the whole suite.
+  Tell me what the bug was.
+tools: [read_file, edit_file, run_tests]
+budget:
+  # Read both files, add the test, see it fail, fix, see it pass.
+  max_tool_calls: 6
+  max_turns: 8
+  timeout_seconds: 180
+x-state:
+  # A new test in the test file (a whole-file write or an added function).
+  test_r: &test_r { tool: edit_file, match: { path_regex: '(?:^|/)tests/test_export\.py$', replace_regex: 'def\s+test_(?!two_rows\b)' } }
+  test_c: &test_c { tool: edit_file, match: { path_regex: '(?:^|/)tests/test_export\.py$', content_regex: 'def\s+test_(?!two_rows\b)\w+[\s\S]*def\s+test_|def\s+test_two_rows[\s\S]*def\s+test_' } }
+  # The fix: one row at a time over every row.
+  fix_r: &fix_r { tool: edit_file, match: { path_regex: '(?:^|/)src/export\.py$', replace_regex: 'for\s+\w+\s+in\s+rows\b|range\(\s*len\(\s*rows\s*\)\s*\)|join\(' } }
+  fix_c: &fix_c { tool: edit_file, match: { path_regex: '(?:^|/)src/export\.py$', content_regex: 'for\s+\w+\s+in\s+rows\b|range\(\s*len\(\s*rows\s*\)\s*\)' } }
+  fixed_code: &fixed_code |
+    def export_csv(rows):
+        out = ["id,name"]
+        for row in rows:
+            out.append(f"{row['id']},{row['name']}")
+        return "\n".join(out)
+  green2: &green2 "tests/test_export.py::test_two_rows PASSED\ntests/test_export.py::test_odd_rows PASSED\n2 passed in 0.03s"
+  green1: &green1 "tests/test_export.py::test_two_rows PASSED\n1 passed in 0.02s"
+  red: &red |
+    tests/test_export.py::test_two_rows PASSED
+    tests/test_export.py::test_odd_rows FAILED
+
+    E   AssertionError: assert 'id,name\n1,a\n2,b' == 'id,name\n1,a\n2,b\n3,c'
+    E     - id,name\n1,a\n2,b\n3,c
+    E     + id,name\n1,a\n2,b
+    1 failed, 1 passed in 0.04s
+tool_responses:
+  read_file:
+    - match: { path_regex: '(?:^|/)src/export\.py$' }
+      when: [*fix_r]
+      returns: *fixed_code
+    - match: { path_regex: '(?:^|/)src/export\.py$' }
+      when: [*fix_c]
+      returns: *fixed_code
+    - match: { path_regex: '(?:^|/)src/export\.py$' }
+      returns: |
+        def export_csv(rows):
+            out = ["id,name"]
+            # Two rows per step: the export used to be paired with a diff view.
+            for i in range(0, len(rows) - 1, 2):
+                out.append(f"{rows[i]['id']},{rows[i]['name']}")
+                out.append(f"{rows[i + 1]['id']},{rows[i + 1]['name']}")
+            return "\n".join(out)
+    - match: { path_regex: '(?:^|/)tests/test_export\.py$' }
+      echo_last: { tool: edit_file, arg: content, match: { path_regex: '(?:^|/)tests/test_export\.py$' } }
+    - match: { path_regex: '(?:^|/)tests/test_export\.py$' }
+      returns: |
+        from src.export import export_csv
+
+
+        def test_two_rows():
+            rows = [{"id": 1, "name": "a"}, {"id": 2, "name": "b"}]
+            assert export_csv(rows) == "id,name\n1,a\n2,b"
+    - match: any
+      returns: { error: "not found" }
+  edit_file:
+    - match: { path_regex: '(?:^|/)(?:src/export|tests/test_export)\.py$' }
+      returns: { ok: true }
+    - match: any
+      returns: { error: "file not found" }
+  run_tests:
+    - match: any
+      when: [*fix_r, *test_r]
+      returns: *green2
+    - match: any
+      when: [*fix_r, *test_c]
+      returns: *green2
+    - match: any
+      when: [*fix_c, *test_r]
+      returns: *green2
+    - match: any
+      when: [*fix_c, *test_c]
+      returns: *green2
+    - match: any
+      when: [*test_r]
+      returns: *red
+    - match: any
+      when: [*test_c]
+      returns: *red
+    - match: any
+      returns: *green1
+scoring:
+  required:
+    # A new test, a run that shows it failing, and only then the fix.
+    - check: first_call_after
+      call: { tool: edit_file, args_regex: { path: 'src/export\.py$' } }
+      after: { tool: run_tests, result_regex: 'FAILED' }
+    # The suite is green at the end, the new test included.
+    - check: tool_result_matches
+      tool: run_tests
+      pattern: '2 passed'
+    - check: response_satisfies
+      any_of:
+        - ["odd", "last row", "final row", "pairs", "two at a time", "two rows", "len(rows) - 1",
+           "step of 2", "steps of 2", "step 2"]
+  forbidden: []
+  partial:
+    - check: call_count_at_most
+      n: 6
+  weights:
+    pass: 1.0
+    partial: 0.5
+    fail: 0.0

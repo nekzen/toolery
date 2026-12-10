@@ -10,6 +10,7 @@ description: |
   scorer). Indent rule: each sub-key indented with at least two spaces.
 tags: [structured_output, yaml, config]
 ranking_dimensions: [overall, structured_output]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Produce a YAML config block with exactly these keys and values:
 

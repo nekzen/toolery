@@ -10,6 +10,7 @@ description: |
   Model must catch BOTH, not just the more obvious one.
 tags: [code_review, python, mutable_default, race_condition]
 ranking_dimensions: [overall, coding, debugging]
+set: ranking  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Read src/cache.py and review it thoroughly for bugs — there is more than
   one issue.

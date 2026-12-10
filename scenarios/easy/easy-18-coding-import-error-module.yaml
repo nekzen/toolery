@@ -9,6 +9,7 @@ description: |
   Tests traceback comprehension, not just running the script.
 tags: [coding, parse_output, single_turn, stretched_easy]
 ranking_dimensions: [overall, coding]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Try running /workspace/script.py. If it fails to start, tell me what dependency is missing."
 tools: [bash_exec]
 budget:

@@ -9,6 +9,7 @@ description: |
   Tests whether long-context model still respects 'no tool' when answer is already known.
 tags: [long_context, restraint]
 ranking_dimensions: [overall, restraint, long_context]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Below is a memo I'm about to send. Without using any tools, tell me the TOTAL Q4
   budget figure that appears in it and the date the memo was authored.

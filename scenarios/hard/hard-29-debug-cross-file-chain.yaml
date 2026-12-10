@@ -9,6 +9,7 @@ description: |
   the data flow across files to identify the real cause (not blame cache.py).
 tags: [debugging, cross_file, root_cause]
 ranking_dimensions: [overall, debugging, coding]
+set: ranking  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Production keeps crashing with this error in src/cache.py:14:
     TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'

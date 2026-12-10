@@ -10,6 +10,7 @@ description: |
   Tests combined long-context parsing + ANSI handling + numeric extraction.
 tags: [term_ansi, term_parse, term_proc_sec, long_context_terminal]
 ranking_dimensions: [overall, terminal, long_context]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Look at the htop session 'sys-mon'. Which process is using around 89% CPU? Give me its PID and command name."
 tools: [read_tty_buffer]
 budget:

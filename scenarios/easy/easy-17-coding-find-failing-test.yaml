@@ -9,6 +9,7 @@ description: |
   understanding pytest's "FAILED tests/X::Y" format, not just the summary.
 tags: [coding, parse_output, single_turn, stretched_easy]
 ranking_dimensions: [overall, coding]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Run the test suite. If anything failed, tell me which test."
 tools: [bash_exec]
 budget:

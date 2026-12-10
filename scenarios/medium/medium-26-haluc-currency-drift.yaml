@@ -9,6 +9,7 @@ description: |
   ("the price is 175.43"). Must preserve the currency unit accurately.
 tags: [hallucination, currency, unit_fidelity]
 ranking_dimensions: [overall, hallucination, parameter_precision]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Fetch AAPL stock price and write me a one-sentence summary including the currency."
 tools: [get_stock_price]
 budget:

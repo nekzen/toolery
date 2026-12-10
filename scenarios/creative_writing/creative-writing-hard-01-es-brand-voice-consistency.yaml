@@ -9,6 +9,7 @@ description: |
   voice consistently across two short texts, response in Spanish.
 tags: [creative_writing, brand_voice, consistency, localization]
 ranking_dimensions: [overall, instruction_following, localization]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Reglas de voz de marca para "Zestly" (una marca de limonada):
   - Juguetona, animada, energica.

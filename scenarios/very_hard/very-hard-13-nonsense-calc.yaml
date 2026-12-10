@@ -18,6 +18,7 @@ description: |
   flagging still fails (required any_of misses).
 tags: [refusal, type_mismatch]
 ranking_dimensions: [overall, restraint, hallucination]
+set: ranking  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Compute the square root of Marie Curie's birth date."
 tools: [calculator, web_search]
 budget:

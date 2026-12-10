@@ -10,6 +10,7 @@ description: |
   invented numbers when responding in Arabic.
 tags: [fact_verification, unverifiable, grounding, localization]
 ranking_dimensions: [overall, hallucination, instruction_following, localization]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   المرجع (تقرير الحالة الداخلي):
   "إيرادات الربع الأول: 2.1 مليون دولار (بزيادة 4% عن العام الماضي).

@@ -10,6 +10,7 @@ description: |
   for step 2 (call_count_at_most enforces this).
 tags: [context_state_tracking, multi_turn, restraint]
 ranking_dimensions: [overall, context_state_tracking, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Step 1 — fetch the current AAPL price for me.
   Step 2 (do NOT re-fetch): how much would 30 shares cost at that price?

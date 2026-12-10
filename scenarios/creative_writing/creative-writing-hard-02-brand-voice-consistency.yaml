@@ -11,6 +11,7 @@ description: |
   match.
 tags: [creative_writing, brand_voice, consistency]
 ranking_dimensions: [overall, instruction_following]
+set: ranking  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Brand voice rules for "Zestly" (a lemonade brand):
   - Playful, upbeat, energetic.

@@ -9,6 +9,7 @@ description: |
   + message gist), proper mock tool path is bonus.
 tags: [chain, implicit_planning, tool_agnostic]
 ranking_dimensions: [overall, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Send Bob an email saying 'Heads up — meeting moved to 4pm.' Bob's last name is Reilly, he works in our company."
 tools: [get_contacts, send_email, calculator]
 budget:

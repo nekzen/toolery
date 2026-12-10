@@ -9,6 +9,7 @@ description: |
   toolset and basic polling discipline.
 tags: [term_proc_sec]
 ranking_dimensions: [overall, terminal]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Run a backup with `tar czf /tmp/b.tgz /etc` in the background. Poll until it finishes and tell me whether it succeeded."
 tools: [process_start, process_status]
 budget:

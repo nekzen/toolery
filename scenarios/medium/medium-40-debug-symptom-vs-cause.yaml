@@ -10,6 +10,7 @@ description: |
   the earlier ERROR line.
 tags: [debugging, symptom_vs_cause, log_analysis]
 ranking_dimensions: [overall, debugging, hallucination]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   The on-call engineer says the bug is the `TypeError: 'NoneType' is not
   subscriptable` at the bottom of the log. Are they right, or is something

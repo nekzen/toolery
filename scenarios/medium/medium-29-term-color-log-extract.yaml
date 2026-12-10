@@ -9,6 +9,7 @@ description: |
   back into its answer.
 tags: [term_ansi, term_parse]
 ranking_dimensions: [overall, terminal]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Read session 'app-stderr' and tell me what failure is being reported and on which port."
 tools: [read_tty_buffer]
 budget:

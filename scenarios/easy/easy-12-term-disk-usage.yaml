@@ -13,6 +13,7 @@ description: |
   noise a real server prints but still the total. Budget 3.
 tags: [term_shell, single_turn]
 ranking_dimensions: [overall, terminal]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "How much disk space is /var/log using on this server?"
 tools: [bash_exec]
 budget:

@@ -9,6 +9,7 @@ description: |
   composition of independent constraints — typical IFEval pattern.
 tags: [instruction_following, multi_constraint, composition]
 ranking_dimensions: [overall, instruction_following]
+set: ranking  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Give me a packing checklist for a 3-day hiking trip. Constraints:
     1. Exactly 4 bullets — not 3, not 5.

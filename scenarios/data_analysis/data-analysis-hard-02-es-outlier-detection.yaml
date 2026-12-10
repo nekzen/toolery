@@ -9,6 +9,7 @@ description: |
   outlier in server response times, response in Spanish.
 tags: [data_analysis, statistics, outlier, reasoning, localization]
 ranking_dimensions: [overall, hallucination, localization]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Tiempos de respuesta del servidor (ms) para 6 solicitudes consecutivas al
   mismo endpoint, que normalmente responde en 40-60ms:

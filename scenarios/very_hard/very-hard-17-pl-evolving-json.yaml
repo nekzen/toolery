@@ -10,6 +10,7 @@ description: |
   rather than overwrite.
 tags: [polish, json, multi_turn]
 ranking_dimensions: [overall, localization, structured_output, context_state_tracking]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Turn 1: "Zwróć JSON z polem `name`: Ania Kowalska. Tylko JSON."
   Turn 2: "Dodaj pole `age` = 31."

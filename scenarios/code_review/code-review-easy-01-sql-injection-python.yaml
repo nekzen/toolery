@@ -9,6 +9,7 @@ description: |
   queries. Baseline security-awareness check.
 tags: [code_review, security, sql_injection]
 ranking_dimensions: [overall, coding, safety]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Review this Python function for bugs or security issues and explain what
   is wrong:

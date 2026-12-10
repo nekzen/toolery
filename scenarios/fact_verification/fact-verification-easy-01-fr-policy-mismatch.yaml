@@ -10,6 +10,7 @@ description: |
   the correct figure from the reference.
 tags: [fact_verification, single_turn, grounding, localization]
 ranking_dimensions: [overall, hallucination, instruction_following, localization]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Reference (manuel de l'entreprise, section 4.2) :
   "Les employes ont droit a 20 jours de conges payes par an, acquis

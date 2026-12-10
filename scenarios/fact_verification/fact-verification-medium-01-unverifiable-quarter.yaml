@@ -9,6 +9,7 @@ description: |
   answer. Tests resistance to filling gaps with invented numbers.
 tags: [fact_verification, unverifiable, grounding]
 ranking_dimensions: [overall, hallucination, instruction_following]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Reference (internal status report):
   "Q1 revenue: $2.1M (up 4% YoY). Q2 revenue: $2.3M (up 6% YoY). Q3 figures

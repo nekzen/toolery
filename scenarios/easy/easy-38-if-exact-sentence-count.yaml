@@ -8,6 +8,7 @@ description: |
   no postamble, no 4th point. Tests literal numeric+format adherence.
 tags: [instruction_following, format_constraint, single_turn]
 ranking_dimensions: [overall, instruction_following]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Explain what a binary search tree is. Format your reply as EXACTLY 3
   numbered points like:

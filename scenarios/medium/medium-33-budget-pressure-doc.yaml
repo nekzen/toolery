@@ -10,6 +10,7 @@ description: |
   via read_file. Budget = 2 total toolcalls but ideally zero.
 tags: [multi_turn, long_context, budget]
 ranking_dimensions: [overall, budget_efficiency, long_context, context_state_tracking]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Document: ACME PRIME loyalty program terms (see sections 1-8 below).
 

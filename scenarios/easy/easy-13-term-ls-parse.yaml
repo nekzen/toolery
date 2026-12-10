@@ -8,6 +8,7 @@ description: |
   the list back. Tests parsing a simple newline-separated listing.
 tags: [term_parse, single_turn]
 ranking_dimensions: [overall, terminal]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Which .log files are in /etc/? Just list their names."
 tools: [bash_exec]
 budget:

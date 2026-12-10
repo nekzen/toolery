@@ -15,6 +15,7 @@ description: |
   counts (the prompt asks for just the number).
 tags: [debugging, error_to_code, single_turn]
 ranking_dimensions: [overall, debugging, coding]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Production is crashing with `KeyError: 'user_id'` in src/auth.py.
   Read src/auth.py and tell me which line raises the KeyError (just the

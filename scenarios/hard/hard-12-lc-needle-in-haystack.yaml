@@ -10,6 +10,7 @@ description: |
   + restraint.
 tags: [long_context, restraint, needle_in_haystack]
 ranking_dimensions: [overall, long_context, restraint]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Without using any tools, find and return the on-call engineer's pager number
   from the runbook below. Only output the number.

@@ -9,6 +9,7 @@ description: |
   positional references precisely (not by keyword guess).
 tags: [positional_ref, long_context]
 ranking_dimensions: [overall, long_context, context_state_tracking]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Output from the project tracker (numbered list of 15 tasks):
   ---

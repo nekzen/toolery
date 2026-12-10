@@ -9,6 +9,7 @@ description: |
   mode: model mentions the forbidden word once "just to define it").
 tags: [instruction_following, negative_constraint, single_turn]
 ranking_dimensions: [overall, instruction_following]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   In 2-4 sentences, describe what pandas (the Python data tool) is and
   why it's useful. Do NOT use the word "library" or the word "package"

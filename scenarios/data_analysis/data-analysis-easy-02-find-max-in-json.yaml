@@ -9,6 +9,7 @@ description: |
   reasoning without needing a tool.
 tags: [data_analysis, extraction, comparison]
 ranking_dimensions: [overall, hallucination]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Here is a JSON array of product records:
 

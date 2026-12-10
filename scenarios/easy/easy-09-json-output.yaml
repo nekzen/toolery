@@ -6,6 +6,7 @@ domain: generic
 description: "Get weather and return the result as valid JSON matching a simple schema."
 tags: [structured_output, single_turn]
 ranking_dimensions: [overall, structured_output]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Get the current weather in Warsaw and return your final answer as JSON matching:
   {"temp_c": <integer>, "condition": <string>}

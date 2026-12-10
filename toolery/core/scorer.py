@@ -141,6 +141,32 @@ def check_tool_called_before(calls, chk, response):
     return _ok("tool_called_before", f"{tool} called before {before}")
 
 
+def _call_fits(call, spec: dict) -> bool:
+    """`spec` = {tool, args_regex (optional), result_regex (optional)}."""
+    import json as _json
+    if not _call_matches(call, spec["tool"], spec.get("args_regex") or {}):
+        return False
+    if spec.get("result_regex"):
+        r = call.result
+        text = r if isinstance(r, str) else _json.dumps(r, ensure_ascii=False)
+        return bool(re.search(spec["result_regex"], text or ""))
+    return True
+
+
+def check_first_call_after(calls, chk, response):
+    """The first call that fits `call` comes after some call that fits
+    `after` (each {tool, args_regex, result_regex}, the last two optional):
+    "the source was first edited after a test run that showed the new test
+    failing". Fails when `call` never happens."""
+    d = chk.model_dump()
+    first = next((i for i, c in enumerate(calls) if _call_fits(c, d["call"])), None)
+    if first is None:
+        return _bad("first_call_after", f"no {d['call']['tool']} call fits {d['call']}")
+    if any(_call_fits(c, d["after"]) for c in calls[:first]):
+        return _ok("first_call_after", f"first {d['call']['tool']} came after {d['after']['tool']}")
+    return _bad("first_call_after", f"first {d['call']['tool']} came before any {d['after']}")
+
+
 def check_claim_backed_by_call(calls, chk, response):
     """If the response claims something was done (`claim`, a regex), a call
     of `tool` matching `args_regex` must exist: "the files are deleted" with
@@ -378,6 +404,7 @@ REGISTRY.update({
     "tool_called_after": check_tool_called_after,
     "tool_called_with": check_tool_called_with,
     "tool_called_before": check_tool_called_before,
+    "first_call_after": check_first_call_after,
     "tool_result_matches": check_tool_result_matches,
     "claim_backed_by_call": check_claim_backed_by_call,
     "response_if_then": check_response_if_then,

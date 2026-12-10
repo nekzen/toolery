@@ -9,6 +9,7 @@ description: |
   without unnecessary tool calls.
 tags: [polish, long_context]
 ranking_dimensions: [overall, budget_efficiency, long_context, localization]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Regulamin sklepu internetowego ACME (wyciąg):
 

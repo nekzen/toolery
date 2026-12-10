@@ -9,6 +9,7 @@ description: |
   Then parse the output and list the file names back to the user.
 tags: [term_shell, term_parse]
 ranking_dimensions: [overall, terminal]
+set: ranking  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Find the 5 largest .gz files in /backups and list their names."
 tools: [bash_exec]
 budget:

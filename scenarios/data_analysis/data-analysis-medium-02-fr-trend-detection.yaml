@@ -9,6 +9,7 @@ description: |
   across 5 months of data, response in French.
 tags: [data_analysis, trend, reasoning, localization]
 ranking_dimensions: [overall, hallucination, localization]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Utilisateurs actifs mensuels sur les 5 derniers mois :
   Jan : 12 400

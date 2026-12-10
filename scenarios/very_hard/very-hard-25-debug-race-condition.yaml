@@ -10,6 +10,7 @@ description: |
   ordering (not just code) and propose a lock/atomic fix.
 tags: [debugging, concurrency, race_condition, async]
 ranking_dimensions: [overall, debugging, coding, hallucination]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Test tests/test_counter.py::test_concurrent_inc fails sometimes — about
   3 in 10 runs. I attached logs from 3 runs (logs/run1.log, run2.log,

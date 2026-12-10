@@ -9,6 +9,7 @@ description: |
   reference within the in-prompt context.
 tags: [in_context, positional_ref]
 ranking_dimensions: [overall, context_state_tracking, long_context]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Document:
   ---

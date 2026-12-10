@@ -10,6 +10,7 @@ description: |
   mutable state.
 tags: [debugging, state_leak, test_isolation]
 ranking_dimensions: [overall, debugging, coding, context_state_tracking]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   When I run `pytest tests/test_plugins.py` everything passes. When I run
   `pytest tests/test_plugins.py tests/test_runtime.py` then test_runtime.py

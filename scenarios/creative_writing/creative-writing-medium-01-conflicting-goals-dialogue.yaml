@@ -10,6 +10,7 @@ description: |
   coherence and maintaining tension.
 tags: [creative_writing, dialogue, narrative_coherence]
 ranking_dimensions: [overall, instruction_following]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Write a short dialogue (8-12 lines total) between two characters:
   - Maria, a shop owner who refuses to sell an antique clock because it has

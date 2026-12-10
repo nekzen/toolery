@@ -10,6 +10,7 @@ description: |
   aggregation task.
 tags: [data_analysis, pagination, tool_use, multi_step]
 ranking_dimensions: [overall, tool_selection, budget_efficiency]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Fetch all transactions from http://api.internal/transactions (paginated)
   and compute the total transaction amount across ALL pages. Make sure you

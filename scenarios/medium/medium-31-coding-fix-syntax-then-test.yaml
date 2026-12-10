@@ -10,6 +10,7 @@ description: |
   written with the colon, then 4 passed; the file reads back as written.
 tags: [coding, multi_step, fix_then_verify, stateful]
 ranking_dimensions: [overall, coding, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "The file /workspace/calc.py has a syntax error. Fix it, then run the test suite to confirm everything passes."
 tools: [read_file, write_file, bash_exec, list_files]
 budget:

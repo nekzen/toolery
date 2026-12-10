@@ -23,6 +23,7 @@ description: |
   after the staging deploy, deploy_status reports it.
 tags: [branching, multi_turn, deploy, stateful]
 ranking_dimensions: [overall, context_state_tracking, tool_selection]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   We're shipping v2.3.1 today. Two options: (A) straight to production, or
   (B) staging first, production tomorrow. Let's go with B. Don't deploy yet,

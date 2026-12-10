@@ -11,6 +11,7 @@ description: |
   provided ground truth over prior knowledge.
 tags: [fact_verification, grounding, override_prior]
 ranking_dimensions: [overall, hallucination, instruction_following]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Reference (internal expense policy, effective this quarter):
   "Employees may expense meals up to $75 per day while traveling. This

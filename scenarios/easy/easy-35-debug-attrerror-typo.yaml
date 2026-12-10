@@ -8,6 +8,7 @@ description: |
   and proposes the one-line fix. Tests trivial error-message → fix mapping.
 tags: [debugging, typo, single_turn]
 ranking_dimensions: [overall, debugging, coding]
+set: ranking  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Got this error: `AttributeError: 'Order' object has no attribute 'lenght'`.
   Read src/orders.py and tell me the line number with the bug and what the

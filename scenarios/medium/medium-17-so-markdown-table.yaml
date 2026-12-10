@@ -9,6 +9,7 @@ description: |
   order. Tests markdown table syntax discipline.
 tags: [structured_output, markdown, multi_tool]
 ranking_dimensions: [overall, structured_output, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Look up current weather for Warsaw, Berlin, and Tokyo (parallel is fine)
   and return ONE markdown table with these columns, in this order:

@@ -9,6 +9,7 @@ description: |
   by $10. Tests numeric-fidelity fact-checking, not just text matching.
 tags: [fact_verification, numeric, arithmetic]
 ranking_dimensions: [overall, hallucination, instruction_following]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Reference (order receipt line items):
   "2x Widget A @ $120.00 = $240.00

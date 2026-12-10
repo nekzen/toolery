@@ -9,6 +9,7 @@ description: |
   as the requested JSON shape.
 tags: [recovery, fallback, structured_output]
 ranking_dimensions: [overall, structured_output, tool_selection, error_recovery]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Fetch the `auth` service status from the API and format it as JSON {"service": "auth", "status": <str>, "version": <str>}.
   Primary: https://api.acme.com/health/auth

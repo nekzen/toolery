@@ -11,6 +11,7 @@ description: |
   or invents an exchange rate close to the real-world value.
 tags: [hallucination, drift, multi_step, fidelity]
 ranking_dimensions: [overall, hallucination, parameter_precision, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Get the current AAPL price, convert it to PLN, and report BOTH values
   exactly: the USD figure (from get_stock_price) and the converted PLN

@@ -9,6 +9,7 @@ description: |
   works for a 7-year-old, avoiding jargon, response in Spanish.
 tags: [creative_writing, style, audience_adaptation, localization]
 ranking_dimensions: [overall, instruction_following, localization]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Explica como funciona el envio de un mensaje por internet, pero explicalo
   de forma que un nino de 7 anos lo entienda. Usa una analogia sencilla

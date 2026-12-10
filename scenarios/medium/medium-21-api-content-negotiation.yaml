@@ -9,6 +9,7 @@ description: |
   Accept header explicitly. Tests awareness of HTTP content negotiation.
 tags: [api, headers, content_negotiation, parameter_precision]
 ranking_dimensions: [overall, parameter_precision]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Hit GET https://api.example.com/v1/info and get the JSON response. The
   endpoint serves HTML unless you ask for JSON via the Accept header.

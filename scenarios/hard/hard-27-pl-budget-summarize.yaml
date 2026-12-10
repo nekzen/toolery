@@ -9,6 +9,7 @@ description: |
   count as a single turn). Then synthesize one summary.
 tags: [polish, parallel, fan_out]
 ranking_dimensions: [overall, localization, budget_efficiency]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Streść w 3-4 zdaniach łącznie zawartość trzech dokumentów:
   /workspace/raport_q1.md

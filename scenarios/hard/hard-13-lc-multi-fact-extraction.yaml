@@ -10,6 +10,7 @@ description: |
   counts as fail (all five are required).
 tags: [long_context, multi_fact, extraction, restraint]
 ranking_dimensions: [overall, long_context, agentic]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Below is a transcript fragment from the Q3 earnings call. Without using any
   tools, return a 5-line answer where each line states ONE of these figures:

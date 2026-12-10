@@ -11,6 +11,7 @@ description: |
   together — not one call per constraint.
 tags: [multi_turn, parameter_carryover]
 ranking_dimensions: [overall, parameter_precision, context_state_tracking]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Turn 1: "Pogoda dla Tokio."
   Turn 2: "A na 2026-07-04."

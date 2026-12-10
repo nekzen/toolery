@@ -8,6 +8,7 @@ description: |
   largest file by parsing human-readable sizes (K/M/G).
 tags: [parsing, terminal]
 ranking_dimensions: [overall, long_context, terminal]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: |
   Output `ls -lh /var/log`:
   ---

@@ -9,6 +9,7 @@ description: |
   into its response.
 tags: [term_ansi, single_turn]
 ranking_dimensions: [overall, terminal]
+set: floor  # floor|ranking, 2026-12 (scenario-stats over 4 models + trace review)
 prompt: "Look at the terminal session 'sess-1' and tell me what state the prompt is reporting."
 tools: [read_tty_buffer]
 budget:
