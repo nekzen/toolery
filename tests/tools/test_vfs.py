@@ -85,3 +85,33 @@ def test_test_builtin():
     assert fs.run("test -f README.md")[2] == 0
     assert fs.run("test -f nope")[2] == 1
     assert fs.run("[ -d src ]")[2] == 0
+
+
+def test_apply_edits_replays_sed_and_perl():
+    files = {"a/Dockerfile": "FROM python:3.11-slim\n", "b/Dockerfile": "FROM python:3.12-slim\n",
+             "c.txt": "x=1\ny=1\n"}
+
+    def run(cmd):
+        return apply_edits(files, [("bash_exec", {"command": cmd})])
+    assert run("sed -i 's/3\\.1[12]/3.13/' */Dockerfile")["b/Dockerfile"] == "FROM python:3.13-slim\n"
+    assert run("find . -name Dockerfile -exec sed -i.bak 's/3.11/3.13/' {} +")["a/Dockerfile"].count("3.13") == 1
+    assert run("ls */Dockerfile | grep -v b/ | xargs sed -i -E 's/3\\.(11|12)/3.13/'")["b/Dockerfile"] \
+        == files["b/Dockerfile"]
+    assert run("sed -i '/^y/s/1/2/' c.txt")["c.txt"] == "x=1\ny=2\n"
+    assert run("perl -pi -e 's/1/9/g' c.txt")["c.txt"] == "x=9\ny=9\n"
+    assert run("for f in $(ls */Dockerfile); do sed -i 's/slim/alpine/' $f; done")["a/Dockerfile"] \
+        == "FROM python:3.11-alpine\n"
+
+
+def test_git_diff_and_status_against_base():
+    fs = FS(apply_edits(FILES, [("edit_file", {"path": "README.md", "content": "# demo 2\n"})]), base=FILES)
+    st = fs.run("git status -s")
+    assert st and " M README.md" in st[0]
+    assert "+# demo 2" in fs.run("git diff")[0]
+    assert fs.run("git diff --name-only")[0].strip() == "README.md"
+    assert FS(FILES, base=FILES).run("git status --porcelain")[0] == ""
+
+
+def test_grep_several_patterns():
+    assert out("ls src/*.py src/api/*.py | grep -v -e api -e __init__").strip() == "src/amount.py"
+    assert out("ls src/*.py | grep -F -e amount").strip() == "src/amount.py"

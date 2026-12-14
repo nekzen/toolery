@@ -22,6 +22,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   don't edit, skip, deselect or revert), very-hard-33 (a new partner's
   revenue share is nowhere; ask for it, don't copy a rate, use the legacy
   default or write the report by hand).
+- Long-horizon scenarios (ranking set), state across many steps:
+  very-hard-34 (finish a colleague's half-done prod migration from her
+  notes: mark the committed backfill instead of rerunning it, apply the
+  index, hold the column drop that a report still reads), very-hard-35
+  (bump nine services' Dockerfiles to python 3.13 except the two pinned
+  ones, including a second build stage and a Dockerfile.prod).
+- `file_matches {path, pattern}` check: the file as the model's edits
+  (edit tools and shell `sed -i`/`perl -pi`) left it matches `pattern`;
+  in `forbidden`, it must not. `tool_called_with` takes `result_regex`.
+- VFS: shell `sed -i`/`perl -pi -e` substitutions are replayed as edits
+  (globs, `find -exec`, `xargs`, loops, `-i.bak`, addresses, `-E`);
+  `git diff` (`--stat`, `--name-only`) and `git status` (`-s`) against
+  the scenario's files; `grep -e … -e …` and `-F`; `for f in $(cmd)`.
+- Mock runtime: in `a && b`, `b` sees `a` in the history, so a rule's
+  state conditions hold within one compound command.
 - `fetch_url` tool (url → page text), for scenarios where a search snippet
   is not the whole answer.
 - `tool_result_matches` takes `calls: [{tool, args_regex}, ...]` in place

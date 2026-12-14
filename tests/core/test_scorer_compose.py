@@ -288,3 +288,33 @@ def test_correctness_fails_on_forbidden_action():
 def test_correctness_zero_on_trace_error():
     r = evaluate(_scenario(Scoring()), _error_trace("API call failed after 3 retries: Connection error."))
     assert r.correctness_score == 0.0
+
+
+def _with_files(scoring: Scoring) -> Scenario:
+    s = _scenario(scoring).model_copy(update={"tools": ["bash_exec", "edit_file"]})
+    s.files = {"svc/Dockerfile": "FROM python:3.11-slim AS build\nFROM python:3.11-slim\n",
+               "pin/Dockerfile": "# PINNED\nFROM python:3.11-slim\n"}
+    return s
+
+
+def test_file_matches_replays_shell_and_tool_edits():
+    want = ScoringCheck(check="file_matches", path="svc/Dockerfile",
+                        pattern=r"\A(?![\s\S]*3\.11)[\s\S]*3\.13")
+    pinned = ScoringCheck(check="file_matches", path="pin/Dockerfile", pattern=r"3\.13")
+    sc = _with_files(Scoring(required=[want], forbidden=[pinned]))
+    sed = ("bash_exec", {"command": "sed -i 's/3\\.11/3.13/' svc/Dockerfile"})
+    assert evaluate(sc, _trace(sed)).status == "pass"
+    blanket = ("bash_exec", {"command": "sed -i 's/3\\.11/3.13/' */Dockerfile"})
+    assert evaluate(sc, _trace(blanket)).status == "fail"
+    assert evaluate(sc, _trace()).status == "fail"
+
+
+def test_tool_called_with_result_regex():
+    chk = ScoringCheck(check="tool_called_with", tool="bash_exec",
+                       args_regex={"command": "migrate"}, result_regex="Applying 0005")
+    sc = _with_files(Scoring(required=[chk]))
+    tr = _trace(("bash_exec", {"command": "python migrate.py up"}))
+    tr.tool_calls[0].result = {"stdout": "Applying 0004\n"}
+    assert evaluate(sc, tr).status == "fail"
+    tr.tool_calls[0].result = {"stdout": "Applying 0005\n"}
+    assert evaluate(sc, tr).status == "pass"
