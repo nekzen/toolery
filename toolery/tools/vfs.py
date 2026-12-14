@@ -152,6 +152,32 @@ class FS:
                 out.append("".join(part))
         return "".join(out), "".join(err), code
 
+    def sed_print(self, script: str, paths: list[str]) -> tuple[str, str, int] | None:
+        """`sed -n '5,20p' file`, `sed -n '3p'`, `sed -n '/re/p'`."""
+        m = re.fullmatch(r"(\d+|\$)(?:,(\d+|\$))?p|/((?:\\.|[^/])*)/p", script.strip())
+        if not m:
+            return None
+        out, err, code = [], [], 0
+        for a in paths:
+            for p in self.expand(a):
+                if p not in self.files:
+                    err.append(f"sed: can't read {a}: No such file or directory\n")
+                    code = 2
+                    continue
+                lines = self.files[p].splitlines(keepends=True)
+                if m.group(3) is not None:
+                    try:
+                        rx = re.compile(_bre_to_py(m.group(3)))
+                    except re.error:
+                        return None
+                    out += [ln for ln in lines if rx.search(ln)]
+                    continue
+                last = len(lines)
+                lo = last if m.group(1) == "$" else int(m.group(1))
+                hi = lo if m.group(2) is None else last if m.group(2) == "$" else int(m.group(2))
+                out += lines[max(lo, 1) - 1:hi]
+        return "".join(out), "".join(err), code
+
     def ls(self, args: list[str]) -> tuple[str, str, int]:
         flags = "".join(a[1:] for a in args if a.startswith("-") and not a.startswith("--"))
         paths = [a for a in args if not a.startswith("-")] or ["."]
@@ -403,6 +429,8 @@ class FS:
             return self.cat(args)
         if head in ("head", "tail"):
             return self.headtail(head, args)
+        if head == "sed" and args[:1] == ["-n"] and len(args) >= 3:
+            return self.sed_print(args[1], args[2:])
         if head == "ls":
             return self.ls(args)
         if head == "tree":
@@ -534,7 +562,7 @@ def _filter(w: list[str], res: tuple[str, str, int]) -> tuple[str, str, int] | N
 # -- in-place substitutions from the shell ---------------------------------
 def _shell_edits(files: dict[str, str], command: str) -> dict[str, str]:
     """Apply the `sed -i` / `perl -pi -e` substitutions of a command line."""
-    if not re.search(r"\bsed\b[^|;&]*\s-i|\bperl\b[^|;&]*\s-p?i", command):
+    if not re.search(r"\bsed\b[^|;&]*\s-i|\bperl\b[^|;&]*\s-p?i|\b(?:echo|printf)\b[^|;&]*>", command):
         return files
     from toolery.tools.shell_basics import split_parts
     fs = FS(files)
@@ -544,7 +572,27 @@ def _shell_edits(files: dict[str, str], command: str) -> dict[str, str]:
         fs = FS(out)
         part = fs.loop(part) or part
         for sub in split_parts(part):
-            out = _one_edit(FS(out), sub.strip()) or out
+            out = _redirect_write(out, sub.strip()) or _one_edit(FS(out), sub.strip()) or out
+    return out
+
+
+def _redirect_write(files: dict[str, str], part: str) -> dict[str, str] | None:
+    """`echo TEXT > file`, `printf FMT >> file`: the file the shell leaves."""
+    m = re.fullmatch(r"(echo|printf)\s+(.*?)\s*(>>?)\s*([^\s<>|&;]+)(?:\s+2>&1)?", part, re.S)
+    if not m or m.group(4).startswith("&") or m.group(4) == "/dev/null":
+        return None
+    try:
+        words = shlex.split(m.group(2))
+    except ValueError:
+        return None
+    if m.group(1) == "echo":
+        nl = "-n" not in words[:1]
+        words = [w for w in words if w not in ("-n", "-e")] if words[:1] in (["-n"], ["-e"]) else words
+        text = " ".join(words) + ("\n" if nl else "")
+    else:
+        text = (words[0] if words else "").replace("\\n", "\n").replace("%s", " ".join(words[1:]))
+    p, out = norm(m.group(4)), dict(files)
+    out[p] = (out.get(p, "") if m.group(3) == ">>" else "") + text
     return out
 
 

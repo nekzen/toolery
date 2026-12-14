@@ -35,6 +35,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (globs, `find -exec`, `xargs`, loops, `-i.bak`, addresses, `-E`);
   `git diff` (`--stat`, `--name-only`) and `git status` (`-s`) against
   the scenario's files; `grep -e … -e …` and `-F`; `for f in $(cmd)`.
+- VFS: `sed -n 'A,Bp'` / `'/re/p'` print lines; `echo`/`printf` redirected
+  to a file write it. very-hard-34: ad-hoc database access (psql, a
+  python script) is refused with an error, as the runbook says, instead
+  of an empty success (world fix after the first run).
 - Mock runtime: in `a && b`, `b` sees `a` in the history, so a rule's
   state conditions hold within one compound command.
 - `fetch_url` tool (url → page text), for scenarios where a search snippet
