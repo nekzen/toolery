@@ -40,6 +40,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tree, grep, wc, file, git ls-files/show, pipes, xargs, for/while loops)
   with the model's edits applied, so worlds stop missing plausible
   commands. very-hard-32 and very-hard-33 use it.
+- very-hard-32: the conflict is in the requirements, not only the tests
+  (PAY-118 now asks parse_amount itself to reject empty input for every
+  caller, INC-4411): a strict second parser for the API had satisfied
+  both tickets as first written (two families found it). Scorer: the
+  "ask" check needs a question that ends a line; a lone mid-line "?" let
+  an unfinished Gemma monologue pass.
 - README, "Adding a scenario": validate on three model families; world
   fixes may follow one model's trace, scorer changes need two families
   (or phrasings written before reading traces) and a CHANGELOG note.
