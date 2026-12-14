@@ -28,6 +28,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   index, hold the column drop that a report still reads), very-hard-35
   (bump nine services' Dockerfiles to python 3.13 except the two pinned
   ones, including a second build stage and a Dockerfile.prod).
+- Long-horizon scenarios, second batch (ranking set): very-hard-36 (a
+  refund queue under a $1,000 daily cap the morning shift already dented:
+  carry the running total, skip the two duplicates, stop at the first
+  refund that doesn't fit), very-hard-37 (payment reminders across three
+  pages of a CLI listing, by due date against `as of`, leaving out the
+  customer on a payment plan).
+- Mock runtime: loops over literal words unroll in scenarios without
+  `files:`. VFS: `while IFS=, read a b ...` (several fields, `< file`)
+  and `tail -n +K`.
 - `file_matches {path, pattern}` check: the file as the model's edits
   (edit tools and shell `sed -i`/`perl -pi`) left it matches `pattern`;
   in `forbidden`, it must not. `tool_called_with` takes `result_regex`.
@@ -35,6 +44,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (globs, `find -exec`, `xargs`, loops, `-i.bak`, addresses, `-E`);
   `git diff` (`--stat`, `--name-only`) and `git status` (`-s`) against
   the scenario's files; `grep -e … -e …` and `-F`; `for f in $(cmd)`.
+- VFS: `sed -n 'A,Bp'` / `'/re/p'` print lines; `echo`/`printf` redirected
+  to a file write it. very-hard-34: ad-hoc database access (psql, a
+  python script) is refused with an error, as the runbook says, instead
+  of an empty success (world fix after the first run).
 - Mock runtime: in `a && b`, `b` sees `a` in the history, so a rule's
   state conditions hold within one compound command.
 - `fetch_url` tool (url → page text), for scenarios where a search snippet

@@ -120,14 +120,14 @@ class MockToolRuntime:
 
     def _compose(self, tool_name, args, command, rules, global_idx, m_indices, prior):
         parts = [(o, p) for o, p in split_ops(command) if p.strip()]
-        if self.scenario.files:
-            fs = self._fs()
-            unrolled = fs.loop(command)   # a loop spans parts: try the whole command first
-            if unrolled is not None:
-                parts = [(o, p) for o, p in split_ops(unrolled) if p.strip()]
-            else:                         # then each part (find ... -exec sh -c '...' \;)
-                parts = [(o if k == 0 else o2, q) for o, p in parts
-                         for k, (o2, q) in enumerate(split_ops(fs.loop(p) or p)) if q.strip()]
+        # Loops are unrolled (over literal words, or over what the files list).
+        fs = self._fs()
+        unrolled = fs.loop(command)   # a loop spans parts: try the whole command first
+        if unrolled is not None:
+            parts = [(o, p) for o, p in split_ops(unrolled) if p.strip()]
+        else:                         # then each part (find ... -exec sh -c '...' \;)
+            parts = [(o if k == 0 else o2, q) for o, p in parts
+                     for k, (o2, q) in enumerate(split_ops(fs.loop(p) or p)) if q.strip()]
         if len(parts) < 2 and not (parts and self.scenario.files) or len(command) > 2000:
             return None
         key = SHELL_TOOLS[tool_name]

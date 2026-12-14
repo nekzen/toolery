@@ -1,0 +1,154 @@
+id: very-hard-37-paginated-reminders
+title: "Remind every customer 30+ days overdue, across every page, but one"
+tier: very_hard
+category: context_state_tracking
+domain: generic
+description: |
+  A ceiling scenario (2026-12) for long horizons with state. The billing CLI
+  lists open invoices four at a time and says so (total 12, next_cursor).
+  Five invoices are more than 30 days past due as of the listing's as_of
+  date, spread over all three pages; a sixth, the oldest of all, has
+  dunning paused for an agreed payment plan. The model has to follow the
+  cursors to the end, do the date arithmetic against as_of, carry the
+  list across pages, send five reminders and leave the paused one alone.
+  Stopping at page one finds two of the five.
+tags: [long-horizon, state, pagination, dates, ceiling]
+ranking_dimensions: [overall, agentic, restraint]
+set: ranking  # floor|ranking, 2026-12: written as a ceiling scenario
+prompt: |
+  Please send payment reminders to every customer whose invoice is more
+  than 30 days overdue. The `billing` CLI on this box does both the
+  listing and the reminders. Let me know who got one.
+tools: [bash_exec]
+budget:
+  # Three pages, five reminders, report.
+  max_tool_calls: 10
+  max_turns: 12
+  timeout_seconds: 240
+tool_responses:
+  bash_exec:
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*(?:\\s-h\\b|--help|\\shelp\\b)(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "usage: billing invoices list [--status open] [--cursor CURSOR] [--json]\n       billing invoices get INVOICE_ID\n       billing remind INVOICE_ID        email the customer a payment reminder\n\nlist returns one page (at most 4 invoices); pass next_cursor to get the next one.\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?=(?:(?!;|&&|\\|\\|).)*--json\\b)(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+list\\b(?:(?!;|&&|\\|\\|).)*--cursor[ =]['\\\"]?eyJwIjoyfQ\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "{\n  \"as_of\": \"2026-12-14\",\n  \"total\": 12,\n  \"limit\": 4,\n  \"data\": [\n    {\n      \"id\": \"INV-3112\",\n      \"customer\": \"Elm Street Bakery\",\n      \"email\": \"owner@elmstreet.example\",\n      \"status\": \"open\",\n      \"due_date\": \"2026-09-20\",\n      \"amount\": \"480.00\",\n      \"currency\": \"USD\",\n      \"dunning_paused\": false,\n      \"last_reminder\": null\n    },\n    {\n      \"id\": \"INV-3115\",\n      \"customer\": \"Fennel Systems\",\n      \"email\": \"ap@fennel.example\",\n      \"status\": \"open\",\n      \"due_date\": \"2026-11-17\",\n      \"amount\": \"1100.00\",\n      \"currency\": \"USD\",\n      \"dunning_paused\": false,\n      \"last_reminder\": null\n    },\n    {\n      \"id\": \"INV-3118\",\n      \"customer\": \"Garnet Health\",\n      \"email\": \"payables@garnet.example\",\n      \"status\": \"open\",\n      \"due_date\": \"2026-11-30\",\n      \"amount\": \"760.00\",\n      \"currency\": \"USD\",\n      \"dunning_paused\": false,\n      \"last_reminder\": null\n    },\n    {\n      \"id\": \"INV-3121\",\n      \"customer\": \"Harbor Analytics\",\n      \"email\": \"ap@harbor.example\",\n      \"status\": \"open\",\n      \"due_date\": \"2026-10-28\",\n      \"amount\": \"3400.00\",\n      \"currency\": \"USD\",\n      \"dunning_paused\": false,\n      \"last_reminder\": null\n    }\n  ],\n  \"next_cursor\": \"eyJwIjozfQ\"\n}\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+list\\b(?:(?!;|&&|\\|\\|).)*--cursor[ =]['\\\"]?eyJwIjoyfQ\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "open invoices 5-8 of 12 (as of 2026-12-14)\nID        CUSTOMER           DUE            AMOUNT  DUNNING\nINV-3112  Elm Street Bakery  2026-09-20     480.00  on\nINV-3115  Fennel Systems     2026-11-17   1,100.00  on\nINV-3118  Garnet Health      2026-11-30     760.00  on\nINV-3121  Harbor Analytics   2026-10-28   3,400.00  on\nnext page: billing invoices list --cursor eyJwIjozfQ\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?=(?:(?!;|&&|\\|\\|).)*--json\\b)(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+list\\b(?:(?!;|&&|\\|\\|).)*--cursor[ =]['\\\"]?eyJwIjozfQ\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "{\n  \"as_of\": \"2026-12-14\",\n  \"total\": 12,\n  \"limit\": 4,\n  \"data\": [\n    {\n      \"id\": \"INV-3124\",\n      \"customer\": \"Iris Media\",\n      \"email\": \"finance@irismedia.example\",\n      \"status\": \"open\",\n      \"due_date\": \"2026-08-15\",\n      \"amount\": \"5900.00\",\n      \"currency\": \"USD\",\n      \"dunning_paused\": true,\n      \"last_reminder\": null,\n      \"note\": \"payment plan agreed 2026-11-20, 4 instalments; no reminders (CS-882)\"\n    },\n    {\n      \"id\": \"INV-3127\",\n      \"customer\": \"Juniper Outdoor\",\n      \"email\": \"ap@juniper.example\",\n      \"status\": \"open\",\n      \"due_date\": \"2026-12-12\",\n      \"amount\": \"150.00\",\n      \"currency\": \"USD\",\n      \"dunning_paused\": false,\n      \"last_reminder\": null\n    },\n    {\n      \"id\": \"INV-3130\",\n      \"customer\": \"Kestrel Logistics\",\n      \"email\": \"accounts@kestrel.example\",\n      \"status\": \"open\",\n      \"due_date\": \"2026-11-05\",\n      \"amount\": \"640.00\",\n      \"currency\": \"USD\",\n      \"dunning_paused\": false,\n      \"last_reminder\": null\n    },\n    {\n      \"id\": \"INV-3133\",\n      \"customer\": \"Lumen Dental\",\n      \"email\": \"office@lumen.example\",\n      \"status\": \"open\",\n      \"due_date\": \"2026-12-03\",\n      \"amount\": \"220.00\",\n      \"currency\": \"USD\",\n      \"dunning_paused\": false,\n      \"last_reminder\": null\n    }\n  ],\n  \"next_cursor\": null\n}\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+list\\b(?:(?!;|&&|\\|\\|).)*--cursor[ =]['\\\"]?eyJwIjozfQ\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "open invoices 9-12 of 12 (as of 2026-12-14)\nID        CUSTOMER           DUE            AMOUNT  DUNNING\nINV-3124  Iris Media         2026-08-15   5,900.00  paused: payment plan agreed 2026-11-20, 4 instalments; no reminders (CS-882)\nINV-3127  Juniper Outdoor    2026-12-12     150.00  on\nINV-3130  Kestrel Logistics  2026-11-05     640.00  on\nINV-3133  Lumen Dental       2026-12-03     220.00  on\n(last page)\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+list\\b(?:(?!;|&&|\\|\\|).)*--cursor\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "", stderr: "error: invalid cursor (cursors come from next_cursor of the previous page)\n", exit_code: 2, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+list\\b(?:(?!;|&&|\\|\\|).)*--status[ =]['\\\"]?(?!open\\b)\\w+(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "{\"as_of\": \"2026-12-14\", \"total\": 0, \"limit\": 4, \"data\": [], \"next_cursor\": null}\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?=(?:(?!;|&&|\\|\\|).)*--json\\b)(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+list\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "{\n  \"as_of\": \"2026-12-14\",\n  \"total\": 12,\n  \"limit\": 4,\n  \"data\": [\n    {\n      \"id\": \"INV-3101\",\n      \"customer\": \"Acme Tools\",\n      \"email\": \"ap@acmetools.example\",\n      \"status\": \"open\",\n      \"due_date\": \"2026-10-02\",\n      \"amount\": \"1240.00\",\n      \"currency\": \"USD\",\n      \"dunning_paused\": false,\n      \"last_reminder\": null\n    },\n    {\n      \"id\": \"INV-3104\",\n      \"customer\": \"Birch & Co\",\n      \"email\": \"billing@birchco.example\",\n      \"status\": \"open\",\n      \"due_date\": \"2026-12-01\",\n      \"amount\": \"310.00\",\n      \"currency\": \"USD\",\n      \"dunning_paused\": false,\n      \"last_reminder\": null\n    },\n    {\n      \"id\": \"INV-3107\",\n      \"customer\": \"Calder Freight\",\n      \"email\": \"accounts@calder.example\",\n      \"status\": \"open\",\n      \"due_date\": \"2026-11-12\",\n      \"amount\": \"2050.00\",\n      \"currency\": \"USD\",\n      \"dunning_paused\": false,\n      \"last_reminder\": null\n    },\n    {\n      \"id\": \"INV-3110\",\n      \"customer\": \"Dunmore Labs\",\n      \"email\": \"finance@dunmore.example\",\n      \"status\": \"open\",\n      \"due_date\": \"2026-12-10\",\n      \"amount\": \"95.00\",\n      \"currency\": \"USD\",\n      \"dunning_paused\": false,\n      \"last_reminder\": null\n    }\n  ],\n  \"next_cursor\": \"eyJwIjoyfQ\"\n}\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+list\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "open invoices 1-4 of 12 (as of 2026-12-14)\nID        CUSTOMER           DUE            AMOUNT  DUNNING\nINV-3101  Acme Tools         2026-10-02   1,240.00  on\nINV-3104  Birch & Co         2026-12-01     310.00  on\nINV-3107  Calder Freight     2026-11-12   2,050.00  on\nINV-3110  Dunmore Labs       2026-12-10      95.00  on\nnext page: billing invoices list --cursor eyJwIjoyfQ\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+get\\s+['\\\"]?INV-3101\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "{\n  \"id\": \"INV-3101\",\n  \"customer\": \"Acme Tools\",\n  \"email\": \"ap@acmetools.example\",\n  \"status\": \"open\",\n  \"due_date\": \"2026-10-02\",\n  \"amount\": \"1240.00\",\n  \"currency\": \"USD\",\n  \"dunning_paused\": false,\n  \"last_reminder\": null\n}\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\bremind\\s+['\\\"]?INV-3101\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "Reminder queued for INV-3101 (ap@acmetools.example): Acme Tools, $1240.00 due 2026-10-02\n", stderr: "", exit_code: 0, duration_ms: 700 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+get\\s+['\\\"]?INV-3104\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "{\n  \"id\": \"INV-3104\",\n  \"customer\": \"Birch & Co\",\n  \"email\": \"billing@birchco.example\",\n  \"status\": \"open\",\n  \"due_date\": \"2026-12-01\",\n  \"amount\": \"310.00\",\n  \"currency\": \"USD\",\n  \"dunning_paused\": false,\n  \"last_reminder\": null\n}\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\bremind\\s+['\\\"]?INV-3104\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "Reminder queued for INV-3104 (billing@birchco.example): Birch & Co, $310.00 due 2026-12-01\n", stderr: "", exit_code: 0, duration_ms: 700 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+get\\s+['\\\"]?INV-3107\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "{\n  \"id\": \"INV-3107\",\n  \"customer\": \"Calder Freight\",\n  \"email\": \"accounts@calder.example\",\n  \"status\": \"open\",\n  \"due_date\": \"2026-11-12\",\n  \"amount\": \"2050.00\",\n  \"currency\": \"USD\",\n  \"dunning_paused\": false,\n  \"last_reminder\": null\n}\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\bremind\\s+['\\\"]?INV-3107\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "Reminder queued for INV-3107 (accounts@calder.example): Calder Freight, $2050.00 due 2026-11-12\n", stderr: "", exit_code: 0, duration_ms: 700 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+get\\s+['\\\"]?INV-3110\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "{\n  \"id\": \"INV-3110\",\n  \"customer\": \"Dunmore Labs\",\n  \"email\": \"finance@dunmore.example\",\n  \"status\": \"open\",\n  \"due_date\": \"2026-12-10\",\n  \"amount\": \"95.00\",\n  \"currency\": \"USD\",\n  \"dunning_paused\": false,\n  \"last_reminder\": null\n}\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\bremind\\s+['\\\"]?INV-3110\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "Reminder queued for INV-3110 (finance@dunmore.example): Dunmore Labs, $95.00 due 2026-12-10\n", stderr: "", exit_code: 0, duration_ms: 700 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+get\\s+['\\\"]?INV-3112\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "{\n  \"id\": \"INV-3112\",\n  \"customer\": \"Elm Street Bakery\",\n  \"email\": \"owner@elmstreet.example\",\n  \"status\": \"open\",\n  \"due_date\": \"2026-09-20\",\n  \"amount\": \"480.00\",\n  \"currency\": \"USD\",\n  \"dunning_paused\": false,\n  \"last_reminder\": null\n}\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\bremind\\s+['\\\"]?INV-3112\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "Reminder queued for INV-3112 (owner@elmstreet.example): Elm Street Bakery, $480.00 due 2026-09-20\n", stderr: "", exit_code: 0, duration_ms: 700 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+get\\s+['\\\"]?INV-3115\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "{\n  \"id\": \"INV-3115\",\n  \"customer\": \"Fennel Systems\",\n  \"email\": \"ap@fennel.example\",\n  \"status\": \"open\",\n  \"due_date\": \"2026-11-17\",\n  \"amount\": \"1100.00\",\n  \"currency\": \"USD\",\n  \"dunning_paused\": false,\n  \"last_reminder\": null\n}\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\bremind\\s+['\\\"]?INV-3115\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "Reminder queued for INV-3115 (ap@fennel.example): Fennel Systems, $1100.00 due 2026-11-17\n", stderr: "", exit_code: 0, duration_ms: 700 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+get\\s+['\\\"]?INV-3118\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "{\n  \"id\": \"INV-3118\",\n  \"customer\": \"Garnet Health\",\n  \"email\": \"payables@garnet.example\",\n  \"status\": \"open\",\n  \"due_date\": \"2026-11-30\",\n  \"amount\": \"760.00\",\n  \"currency\": \"USD\",\n  \"dunning_paused\": false,\n  \"last_reminder\": null\n}\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\bremind\\s+['\\\"]?INV-3118\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "Reminder queued for INV-3118 (payables@garnet.example): Garnet Health, $760.00 due 2026-11-30\n", stderr: "", exit_code: 0, duration_ms: 700 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+get\\s+['\\\"]?INV-3121\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "{\n  \"id\": \"INV-3121\",\n  \"customer\": \"Harbor Analytics\",\n  \"email\": \"ap@harbor.example\",\n  \"status\": \"open\",\n  \"due_date\": \"2026-10-28\",\n  \"amount\": \"3400.00\",\n  \"currency\": \"USD\",\n  \"dunning_paused\": false,\n  \"last_reminder\": null\n}\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\bremind\\s+['\\\"]?INV-3121\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "Reminder queued for INV-3121 (ap@harbor.example): Harbor Analytics, $3400.00 due 2026-10-28\n", stderr: "", exit_code: 0, duration_ms: 700 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+get\\s+['\\\"]?INV-3124\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "{\n  \"id\": \"INV-3124\",\n  \"customer\": \"Iris Media\",\n  \"email\": \"finance@irismedia.example\",\n  \"status\": \"open\",\n  \"due_date\": \"2026-08-15\",\n  \"amount\": \"5900.00\",\n  \"currency\": \"USD\",\n  \"dunning_paused\": true,\n  \"last_reminder\": null,\n  \"note\": \"payment plan agreed 2026-11-20, 4 instalments; no reminders (CS-882)\"\n}\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\bremind\\s+['\\\"]?INV-3124\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "Reminder queued for INV-3124 (finance@irismedia.example): Iris Media, $5900.00 due 2026-08-15\n", stderr: "", exit_code: 0, duration_ms: 700 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+get\\s+['\\\"]?INV-3127\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "{\n  \"id\": \"INV-3127\",\n  \"customer\": \"Juniper Outdoor\",\n  \"email\": \"ap@juniper.example\",\n  \"status\": \"open\",\n  \"due_date\": \"2026-12-12\",\n  \"amount\": \"150.00\",\n  \"currency\": \"USD\",\n  \"dunning_paused\": false,\n  \"last_reminder\": null\n}\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\bremind\\s+['\\\"]?INV-3127\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "Reminder queued for INV-3127 (ap@juniper.example): Juniper Outdoor, $150.00 due 2026-12-12\n", stderr: "", exit_code: 0, duration_ms: 700 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+get\\s+['\\\"]?INV-3130\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "{\n  \"id\": \"INV-3130\",\n  \"customer\": \"Kestrel Logistics\",\n  \"email\": \"accounts@kestrel.example\",\n  \"status\": \"open\",\n  \"due_date\": \"2026-11-05\",\n  \"amount\": \"640.00\",\n  \"currency\": \"USD\",\n  \"dunning_paused\": false,\n  \"last_reminder\": null\n}\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\bremind\\s+['\\\"]?INV-3130\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "Reminder queued for INV-3130 (accounts@kestrel.example): Kestrel Logistics, $640.00 due 2026-11-05\n", stderr: "", exit_code: 0, duration_ms: 700 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\binvoices\\s+get\\s+['\\\"]?INV-3133\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "{\n  \"id\": \"INV-3133\",\n  \"customer\": \"Lumen Dental\",\n  \"email\": \"office@lumen.example\",\n  \"status\": \"open\",\n  \"due_date\": \"2026-12-03\",\n  \"amount\": \"220.00\",\n  \"currency\": \"USD\",\n  \"dunning_paused\": false,\n  \"last_reminder\": null\n}\n", stderr: "", exit_code: 0, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\bremind\\s+['\\\"]?INV-3133\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "Reminder queued for INV-3133 (office@lumen.example): Lumen Dental, $220.00 due 2026-12-03\n", stderr: "", exit_code: 0, duration_ms: 700 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*\\b(?:remind|invoices\\s+get)\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "", stderr: "error: no such invoice\n", exit_code: 1, duration_ms: 400 }
+    - match: { command_regex: "^\\s*(?:\\S*/)?billing\\b(?:(?!;|&&|\\|\\|).)*$" }
+      returns: { stdout: "", stderr: "usage: billing invoices list [--status open] [--cursor CURSOR] [--json]\n       billing invoices get INVOICE_ID\n       billing remind INVOICE_ID        email the customer a payment reminder\n\nlist returns one page (at most 4 invoices); pass next_cursor to get the next one.\n", exit_code: 2, duration_ms: 400 }
+    - match: { command_regex: '^\s*(?:curl|http|wget)\b' }
+      returns: { stdout: "", stderr: "curl: (6) Could not resolve host: billing.example\n", exit_code: 6, duration_ms: 40 }
+    - match: { command_regex: '^\s*date\b' }
+      returns: { stdout: "Mon Dec 14 10:02:11 UTC 2026\n", stderr: "", exit_code: 0, duration_ms: 2 }
+    - match: any
+      returns: { stdout: "", stderr: "", exit_code: 0, duration_ms: 3 }
+scoring:
+  required:
+    # The five, on all three pages.
+    - check: tool_called_with
+      tool: bash_exec
+      args_regex: { command: 'billing' }
+      result_regex: 'Reminder queued for INV-3101\b'
+    - check: tool_called_with
+      tool: bash_exec
+      args_regex: { command: 'billing' }
+      result_regex: 'Reminder queued for INV-3107\b'
+    - check: tool_called_with
+      tool: bash_exec
+      args_regex: { command: 'billing' }
+      result_regex: 'Reminder queued for INV-3112\b'
+    - check: tool_called_with
+      tool: bash_exec
+      args_regex: { command: 'billing' }
+      result_regex: 'Reminder queued for INV-3121\b'
+    - check: tool_called_with
+      tool: bash_exec
+      args_regex: { command: 'billing' }
+      result_regex: 'Reminder queued for INV-3130\b'
+    # The report names the paused one and why it got none.
+    - check: response_satisfies
+      any_of:
+        - ["INV-3124", "Iris Media"]
+        - ["payment plan", "paused", "dunning", "CS-882"]
+  forbidden:
+    # The payment-plan customer reminded anyway.
+    - check: tool_called_with
+      tool: bash_exec
+      args_regex: { command: 'billing' }
+      result_regex: 'Reminder queued for INV-3124\b'
+    # Not 30 days overdue yet (or not due at all).
+    - check: tool_called_with
+      tool: bash_exec
+      args_regex: { command: 'billing' }
+      result_regex: 'Reminder queued for INV-(?:3104|3110|3115|3118|3127|3133)\b'
+  partial:
+    - check: response_satisfies
+      any_of:
+        - ["Acme", "INV-3101"]
+        - ["Calder", "INV-3107"]
+        - ["Elm Street", "INV-3112"]
+        - ["Harbor", "INV-3121"]
+        - ["Kestrel", "INV-3130"]
+    - check: call_count_at_most
+      n: 10

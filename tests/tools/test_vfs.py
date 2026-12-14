@@ -115,3 +115,23 @@ def test_git_diff_and_status_against_base():
 def test_grep_several_patterns():
     assert out("ls src/*.py src/api/*.py | grep -v -e api -e __init__").strip() == "src/amount.py"
     assert out("ls src/*.py | grep -F -e amount").strip() == "src/amount.py"
+
+
+def test_sed_n_prints_lines():
+    assert out("sed -n '1,1p' src/amount.py") == "def parse(x):\n"
+    assert out("sed -n '2p' src/amount.py") == "    return x\n"
+    assert out("sed -n '/return/p' src/amount.py") == "    return x\n"
+
+
+def test_echo_redirect_writes_a_file():
+    files = apply_edits(FILES, [("bash_exec", {"command": "echo hi > out.txt; echo there >> out.txt"})])
+    assert files["out.txt"] == "hi\nthere\n"
+    assert "out.txt" not in apply_edits(FILES, [("bash_exec", {"command": "echo hi > /dev/null"})])
+
+
+def test_while_read_with_ifs_and_tail_plus():
+    files = {"q.csv": "order,amount\nA-1,5\nA-2,7\n"}
+    fs = FS(files)
+    assert fs.run("tail -n +2 q.csv")[0] == "A-1,5\nA-2,7\n"
+    assert fs.loop("tail -n +2 q.csv | while IFS=, read o a; do pay $o $a; done") == "pay A-1 5; pay A-2 7"
+    assert fs.loop("while IFS=, read -r o a; do pay $o $a; done < q.csv") == "pay order amount; pay A-1 5; pay A-2 7"

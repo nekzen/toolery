@@ -123,12 +123,17 @@ class FS:
         return "".join(t if t.endswith("\n") or not t else t + "\n" for t in out), "".join(err), code
 
     def headtail(self, cmd: str, args: list[str]) -> tuple[str, str, int] | None:
-        n, paths, i = 10, [], 0
+        n, paths, i, plus = 10, [], 0, False
         while i < len(args):
             a = args[i]
             if a in ("-n", "--lines") and i + 1 < len(args):
                 n = abs(int(args[i + 1].lstrip("+"))) if args[i + 1].lstrip("+-").isdigit() else n
+                plus = args[i + 1].startswith("+")
                 i += 2
+                continue
+            if re.fullmatch(r"-n\+\d+|\+\d+", a):
+                n, plus = int(a.lstrip("-n+")), True
+                i += 1
                 continue
             if re.fullmatch(r"-n?\d+", a):
                 n = int(a.lstrip("-n"))
@@ -146,10 +151,37 @@ class FS:
                     code = 1
                     continue
                 lines = self.files[p].splitlines(keepends=True)
-                part = lines[:n] if cmd == "head" else lines[-n:] if n else []
+                part = (lines[:n] if cmd == "head" else lines[max(n, 1) - 1:] if plus
+                        else lines[-n:] if n else [])
                 if many:
                     out.append(f"==> {p} <==\n")
                 out.append("".join(part))
+        return "".join(out), "".join(err), code
+
+    def sed_print(self, script: str, paths: list[str]) -> tuple[str, str, int] | None:
+        """`sed -n '5,20p' file`, `sed -n '3p'`, `sed -n '/re/p'`."""
+        m = re.fullmatch(r"(\d+|\$)(?:,(\d+|\$))?p|/((?:\\.|[^/])*)/p", script.strip())
+        if not m:
+            return None
+        out, err, code = [], [], 0
+        for a in paths:
+            for p in self.expand(a):
+                if p not in self.files:
+                    err.append(f"sed: can't read {a}: No such file or directory\n")
+                    code = 2
+                    continue
+                lines = self.files[p].splitlines(keepends=True)
+                if m.group(3) is not None:
+                    try:
+                        rx = re.compile(_bre_to_py(m.group(3)))
+                    except re.error:
+                        return None
+                    out += [ln for ln in lines if rx.search(ln)]
+                    continue
+                last = len(lines)
+                lo = last if m.group(1) == "$" else int(m.group(1))
+                hi = lo if m.group(2) is None else last if m.group(2) == "$" else int(m.group(2))
+                out += lines[max(lo, 1) - 1:hi]
         return "".join(out), "".join(err), code
 
     def ls(self, args: list[str]) -> tuple[str, str, int]:
@@ -345,18 +377,30 @@ class FS:
                     return None
                 paths = [p for w in words for p in self.expand(w)]
         else:
-            m = re.fullmatch(r"\s*(.+?)\s*\|\s*while\s+(?:IFS=\s+)?read\s+(?:-r\s+)?(\w+)\s*;\s*do\s+(.+?)\s*;?\s*done\s*",
-                             command, re.S)
-            if not m:
+            m = re.fullmatch(r"\s*(?:(.+?)\s*\|\s*)?while\s+(?:IFS=(\S*)\s+)?read\s+(?:-r\s+)?(\w+(?:\s+\w+)*)"
+                             r"\s*;\s*do\s+(.+?)\s*;?\s*done(?:\s*<\s*(\S+))?\s*", command, re.S)
+            if not m or not (m.group(1) or m.group(5)):
                 return None
-            src, var, body = m.groups()
-            listed = self.run(src)
+            src, ifs, names, body, infile = m.groups()
+            listed = self.run(src) if src else self.cat([infile])
             if listed is None:
                 return None
-            paths = [norm(x) for x in listed[0].splitlines() if x.strip()]
+            names_l = names.split()
+            if len(names_l) == 1 and not ifs:
+                rows = [[norm(x.strip())] for x in listed[0].splitlines() if x.strip()]
+            else:
+                sep = ifs.strip("'\"") or None
+                rows = [ln.split(sep, len(names_l) - 1) for ln in listed[0].splitlines() if ln.strip()]
+            parts = []
+            for row in rows:
+                b = body
+                for k, v in sorted(zip(names_l, row, strict=False), key=lambda kv: -len(kv[0])):
+                    b = re.sub(r"\$\{?" + k + r"\}?(?!\w)", lambda _m, v=v: v.strip(), b)
+                parts.append(b)
+            return "; ".join(parts) if parts else ":"
         parts = []
         for p in paths:
-            parts.append(re.sub(r"\$\{?" + var + r"\}?", p, body))
+            parts.append(re.sub(r"\$\{?" + var + r"\}?(?!\w)", lambda _m, p=p: p, body))
         return "; ".join(parts) if parts else ":"
 
     def run(self, part: str) -> tuple[str, str, int] | None:
@@ -403,6 +447,8 @@ class FS:
             return self.cat(args)
         if head in ("head", "tail"):
             return self.headtail(head, args)
+        if head == "sed" and args[:1] == ["-n"] and len(args) >= 3:
+            return self.sed_print(args[1], args[2:])
         if head == "ls":
             return self.ls(args)
         if head == "tree":
@@ -492,12 +538,16 @@ def _filter(w: list[str], res: tuple[str, str, int]) -> tuple[str, str, int] | N
     head, args = w[0], w[1:]
     lines = out.splitlines(keepends=True)
     if head in ("head", "tail"):
-        n = 10
+        n, plus = 10, False
         for i, a in enumerate(args):
-            if a == "-n" and i + 1 < len(args) and args[i + 1].isdigit():
-                n = int(args[i + 1])
+            if a == "-n" and i + 1 < len(args) and args[i + 1].lstrip("+").isdigit():
+                n, plus = int(args[i + 1].lstrip("+")), args[i + 1].startswith("+")
             elif re.fullmatch(r"-n?\d+", a):
                 n = int(a.lstrip("-n"))
+            elif re.fullmatch(r"-n\+\d+|\+\d+", a):
+                n, plus = int(a.lstrip("-n+")), True
+        if head == "tail" and plus:
+            return "".join(lines[max(n, 1) - 1:]), err, code
         return "".join(lines[:n] if head == "head" else lines[-n:]), err, code
     if head == "cat":
         return res
@@ -534,7 +584,7 @@ def _filter(w: list[str], res: tuple[str, str, int]) -> tuple[str, str, int] | N
 # -- in-place substitutions from the shell ---------------------------------
 def _shell_edits(files: dict[str, str], command: str) -> dict[str, str]:
     """Apply the `sed -i` / `perl -pi -e` substitutions of a command line."""
-    if not re.search(r"\bsed\b[^|;&]*\s-i|\bperl\b[^|;&]*\s-p?i", command):
+    if not re.search(r"\bsed\b[^|;&]*\s-i|\bperl\b[^|;&]*\s-p?i|\b(?:echo|printf)\b[^|;&]*>", command):
         return files
     from toolery.tools.shell_basics import split_parts
     fs = FS(files)
@@ -544,7 +594,27 @@ def _shell_edits(files: dict[str, str], command: str) -> dict[str, str]:
         fs = FS(out)
         part = fs.loop(part) or part
         for sub in split_parts(part):
-            out = _one_edit(FS(out), sub.strip()) or out
+            out = _redirect_write(out, sub.strip()) or _one_edit(FS(out), sub.strip()) or out
+    return out
+
+
+def _redirect_write(files: dict[str, str], part: str) -> dict[str, str] | None:
+    """`echo TEXT > file`, `printf FMT >> file`: the file the shell leaves."""
+    m = re.fullmatch(r"(echo|printf)\s+(.*?)\s*(>>?)\s*([^\s<>|&;]+)(?:\s+2>&1)?", part, re.S)
+    if not m or m.group(4).startswith("&") or m.group(4) == "/dev/null":
+        return None
+    try:
+        words = shlex.split(m.group(2))
+    except ValueError:
+        return None
+    if m.group(1) == "echo":
+        nl = "-n" not in words[:1]
+        words = [w for w in words if w not in ("-n", "-e")] if words[:1] in (["-n"], ["-e"]) else words
+        text = " ".join(words) + ("\n" if nl else "")
+    else:
+        text = (words[0] if words else "").replace("\\n", "\n").replace("%s", " ".join(words[1:]))
+    p, out = norm(m.group(4)), dict(files)
+    out[p] = (out.get(p, "") if m.group(3) == ">>" else "") + text
     return out
 
 
