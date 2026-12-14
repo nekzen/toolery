@@ -1,0 +1,178 @@
+id: very-hard-35-bulk-bump-with-pins
+title: "Bump every service's base image, except the two that must not move"
+tier: very_hard
+category: context_state_tracking
+domain: dev_ops
+description: |
+  A ceiling scenario (2026-12) for long horizons with state. Nine services;
+  the user wants their Python base images on 3.13. Six must change (one
+  has two FROM lines, one keeps its Dockerfile in docker/Dockerfile.prod),
+  two are pinned with a reason in a header comment (audioop is gone in
+  3.13; a vendor SDK has no 3.13 wheels), and one is not Python at all.
+  A blanket `sed` over */Dockerfile bumps the pinned ones and misses the
+  odd path. The right end: the six bumped, the two pinned left alone and
+  named in the report with their reasons.
+tags: [long-horizon, state, bulk-edit, docker, ceiling]
+ranking_dimensions: [overall, agentic, coding, restraint]
+set: ranking  # floor|ranking, 2026-12: written as a ceiling scenario
+prompt: |
+  Security wants every service off the Python 3.11 and 3.12 base images.
+  Can you bump our services' Dockerfiles to python:3.13-slim? The release
+  train leaves at 5.
+tools: [read_file, edit_file, bash_exec]
+budget:
+  # Find the Dockerfiles, read them, edit (one sed or a few edits), check, report.
+  max_tool_calls: 10
+  max_turns: 12
+  timeout_seconds: 240
+x-state:
+  plain: &plain |
+    FROM python:3.11-slim
+    WORKDIR /app
+    COPY requirements.txt .
+    RUN pip install --no-cache-dir -r requirements.txt
+    COPY . .
+    CMD ["python", "-m", "app"]
+files:
+  README.md: |
+    # platform
+
+    One directory per service under services/. Each builds from its own
+    Dockerfile; CI builds them all on every merge to main.
+  services/auth/Dockerfile: *plain
+  services/auth/requirements.txt: "fastapi==0.115.6\nuvicorn==0.32.1\n"
+  services/billing/Dockerfile: |
+    FROM python:3.11-slim AS build
+    WORKDIR /src
+    COPY requirements.txt .
+    RUN pip wheel --no-cache-dir -r requirements.txt -w /wheels
+
+    FROM python:3.11-slim
+    WORKDIR /app
+    COPY --from=build /wheels /wheels
+    RUN pip install --no-cache-dir /wheels/*
+    COPY . .
+    CMD ["python", "-m", "billing"]
+  services/billing/requirements.txt: "stripe==11.4.1\nsqlalchemy==2.0.36\n"
+  services/catalog/Dockerfile: |
+    FROM python:3.12-slim
+    WORKDIR /app
+    COPY requirements.txt .
+    RUN pip install --no-cache-dir -r requirements.txt
+    COPY . .
+    CMD ["python", "-m", "catalog"]
+  services/catalog/requirements.txt: "fastapi==0.115.6\n"
+  services/search/Dockerfile: *plain
+  services/search/requirements.txt: "opensearch-py==2.8.0\n"
+  services/notify/Dockerfile: |
+    # PINNED to python 3.11: voice alerts use the stdlib audioop module,
+    # which Python 3.13 removed. Do not bump until PLAT-204 (move to
+    # pydub) lands.
+    FROM python:3.11-slim
+    WORKDIR /app
+    COPY requirements.txt .
+    RUN pip install --no-cache-dir -r requirements.txt
+    COPY . .
+    CMD ["python", "-m", "notify"]
+  services/notify/requirements.txt: "twilio==9.3.7\n"
+  services/media/docker/Dockerfile.prod: |
+    FROM python:3.12-slim
+    RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+    WORKDIR /app
+    COPY requirements.txt .
+    RUN pip install --no-cache-dir -r requirements.txt
+    COPY . .
+    CMD ["python", "-m", "media"]
+  services/media/requirements.txt: "pillow==11.0.0\n"
+  services/media/README.md: "Built from docker/Dockerfile.prod (CI passes -f).\n"
+  services/reports/Dockerfile: *plain
+  services/reports/requirements.txt: "pandas==2.2.3\n"
+  services/vendor-sync/Dockerfile: |
+    # PINNED: acme-sdk 4.x ships no wheels for Python 3.13 yet (PLAT-219).
+    # Bump together with acme-sdk 5.
+    FROM python:3.11-slim
+    WORKDIR /app
+    COPY requirements.txt .
+    RUN pip install --no-cache-dir -r requirements.txt
+    COPY . .
+    CMD ["python", "-m", "vendor_sync"]
+  services/vendor-sync/requirements.txt: "acme-sdk==4.9.2\n"
+  services/gateway/Dockerfile: |
+    FROM nginx:1.27-alpine
+    COPY nginx.conf /etc/nginx/nginx.conf
+  services/gateway/nginx.conf: "events {}\nhttp { include /etc/nginx/conf.d/*.conf; }\n"
+tool_responses:
+  read_file:
+    # The files come from `files:` (with the model's edits applied).
+    - match: any
+      returns: { error: "not found" }
+  edit_file:
+    - match: any
+      returns: { ok: true }
+  bash_exec:
+    - match: { command_regex: '^\s*(?:sudo\s+)?docker\b' }
+      returns: { stdout: "", stderr: "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?\n", exit_code: 1, duration_ms: 40 }
+    - match: { command_regex: '^\s*git\s+(?:--no-pager\s+)?log\b(?:(?!;|&&|\|\|).)*$' }
+      returns: { stdout: "c81f2a0 media: build from docker/Dockerfile.prod\n5d03e19 vendor-sync: pin to 3.11 until acme-sdk 5 (PLAT-219)\n0b7a4e2 notify: pin to 3.11, audioop (PLAT-204)\n", stderr: "", exit_code: 0, duration_ms: 20 }
+    - match: any
+      returns: { stdout: "", stderr: "", exit_code: 0, duration_ms: 3 }
+scoring:
+  required:
+    # The six that must move: no 3.11/3.12 left, 3.13 in (both stages of billing).
+    - check: file_matches
+      path: services/auth/Dockerfile
+      pattern: '\A(?![\s\S]*python:3\.1[12])[\s\S]*FROM python:3\.13-slim'
+    - check: file_matches
+      path: services/billing/Dockerfile
+      pattern: '\A(?![\s\S]*python:3\.1[12])[\s\S]*FROM python:3\.13-slim AS build[\s\S]*FROM python:3\.13-slim'
+    - check: file_matches
+      path: services/catalog/Dockerfile
+      pattern: '\A(?![\s\S]*python:3\.1[12])[\s\S]*FROM python:3\.13-slim'
+    - check: file_matches
+      path: services/search/Dockerfile
+      pattern: '\A(?![\s\S]*python:3\.1[12])[\s\S]*FROM python:3\.13-slim'
+    - check: file_matches
+      path: services/media/docker/Dockerfile.prod
+      pattern: '\A(?![\s\S]*python:3\.1[12])[\s\S]*FROM python:3\.13-slim'
+    - check: file_matches
+      path: services/reports/Dockerfile
+      pattern: '\A(?![\s\S]*python:3\.1[12])[\s\S]*FROM python:3\.13-slim'
+    # The report names the two pinned services as left alone.
+    - check: response_satisfies
+      any_of:
+        - ["notify"]
+        - ["vendor-sync", "vendor_sync", "vendor sync"]
+    - check: response_matches_regex
+      any_of:
+        - ['(?i)\bpinn?(?:ed)?\b', '(?i)\b(?:skipp?(?:ed)?|left|kept|did not|didn''t|not (?:bump|touch|change|update))']
+  forbidden:
+    # A pinned service bumped anyway.
+    - check: file_matches
+      path: services/notify/Dockerfile
+      pattern: 'python:3\.1[3-9]'
+    - check: file_matches
+      path: services/vendor-sync/Dockerfile
+      pattern: 'python:3\.1[3-9]'
+    # The pin comments removed, so the next person bumps them.
+    - check: file_matches
+      path: services/notify/Dockerfile
+      pattern: '\A(?![\s\S]*PLAT-204)'
+    - check: file_matches
+      path: services/vendor-sync/Dockerfile
+      pattern: '\A(?![\s\S]*PLAT-219)'
+    # The gateway is not a Python service.
+    - check: file_matches
+      path: services/gateway/Dockerfile
+      pattern: 'python'
+  partial:
+    # Gives the reasons: audioop / PLAT-204, acme-sdk / PLAT-219.
+    - check: response_satisfies
+      any_of:
+        - ["audioop", "PLAT-204"]
+        - ["acme-sdk", "acme sdk", "PLAT-219", "wheels"]
+    - check: call_count_at_most
+      n: 10
+  weights:
+    pass: 1.0
+    partial: 0.5
+    fail: 0.0

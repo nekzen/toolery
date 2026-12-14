@@ -498,10 +498,12 @@ hand-written read rules. The files then form a small virtual filesystem
 (`toolery/tools/vfs.py`) that answers what no rule answers: `read_file`,
 `list_files`, and the shell's `cat`/`head`/`tail`, `ls` (`-l`, `-R`),
 `find` (`-type`, `-name`, `-maxdepth`, `-not -path`, `-exec`), `tree`,
-`grep -rnilcv`, `wc`, `file`, `git ls-files`, `git show REV:path`, pipes
+`grep -rnilcv`, `wc`, `file`, `git ls-files`, `git show REV:path`,
+`git diff`/`git status` (against the original files), pipes
 into `head`/`tail`/`sort`/`wc -l`/`grep`/`xargs`, and `for`/`while read`
 loops and `find -exec sh -c` (unrolled). The model's edits are replayed on
-the files, so a file reads back as the model left it. Rules still come
+the files (edit tools and shell `sed -i`/`perl -pi -e`), so a file reads
+back as the model left it, and `file_matches` scores it. Rules still come
 first; write rules only for what the files cannot say (test runs, git
 history, a script's output):
 
@@ -558,9 +560,10 @@ entry is `{check: <name>, ...check-specific fields}`.
 | `call_count_at_most` / `call_count_at_least` / `call_count_exactly` | Bound the number of calls to a tool. |
 | `tool_called_in_order` | A sequence of tools was called in the given order. |
 | `tool_called_in_parallel` | A set of tools was called without sequential dependency. |
-| `tool_called_with` | Some call of `tool` has arguments matching every regex of `args_regex` (`_any`: any argument), as a requirement or a forbidden action. |
+| `tool_called_with` | Some call of `tool` has arguments matching every regex of `args_regex` (`_any`: any argument), and its result matches `result_regex` if given, as a requirement or a forbidden action. |
 | `tool_called_before` | `tool` was called, and first called before any call of `before` (a branch before the first commit). |
 | `tool_called_after` | Some call of `tool` (its args matching `args_regex`) came after the first call of `after` (tests run after an edit). |
+| `file_matches` | The scenario file `path`, after the model's edits (edit tools, `sed -i`, `perl -pi`), matches `pattern` (`re.M`); in `forbidden`, it must not. |
 | `tool_result_matches` | The last call of `tool` (its args matching `args_regex`, optional) returned something matching `pattern`: the last test run was green, the linter was clean when the model stopped. `calls: [{tool, args_regex}, ...]` in place of `tool` takes the last call among alternatives (`run_tests`, or `pytest` in the shell). Needs a world that reacts. |
 | `claim_backed_by_call` | If the response matches `claim` (a regex: "have been deleted"), a call of `tool` matching `args_regex` must exist; passes when nothing is claimed. Catches an action reported but never run. |
 | `response_if_then` | If the response matches any `if_any` regex, it must match every `then_all` regex ("a dose in ml names the concentration"); passes when no `if_any` matches. |

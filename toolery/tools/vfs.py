@@ -7,7 +7,10 @@ tree, grep, wc, file, git ls-files, git show REV:PATH, cd, and simple pipes
 into head / tail / grep / sort / wc / cat. A command it does not know gets
 None, and the scenario's rules (or catch-all) answer as before.
 
-Only for looking: nothing here runs code or changes a file.
+Nothing here runs code. Files change only by replaying the model's edits
+(`apply_edits`): edit tools, and in-place `sed -i` / `perl -pi -e`
+substitutions from the shell (alone, through find -exec or xargs, or in a
+loop).
 """
 from __future__ import annotations
 
@@ -37,6 +40,9 @@ def apply_edits(files: dict[str, str], history: list[tuple[str, dict]]) -> dict[
     """The files as the model's edits left them."""
     out = dict(files)
     for tool, a in history:
+        if tool in ("bash_exec", "run_bash"):
+            out = _shell_edits(out, str(a.get("command") or a.get("cmd") or ""))
+            continue
         if tool not in EDIT_TOOLS or not isinstance(a.get("path"), str):
             continue
         p = norm(a["path"])
@@ -57,8 +63,10 @@ def apply_edits(files: dict[str, str], history: list[tuple[str, dict]]) -> dict[
 
 
 class FS:
-    def __init__(self, files: dict[str, str]):
+    def __init__(self, files: dict[str, str], base: dict[str, str] | None = None):
         self.files = {norm(k): v for k, v in files.items()}
+        # The files as committed, for `git diff` / `git status` (None: unknown).
+        self.base = {norm(k): v for k, v in base.items()} if base is not None else None
         dirs = {"."}
         for f in self.files:
             d = posixpath.dirname(f)
@@ -324,11 +332,18 @@ class FS:
         m = re.fullmatch(r"\s*for\s+(\w+)\s+in\s+(.+?)\s*;\s*do\s+(.+?)\s*;?\s*done\s*", command, re.S)
         if m:
             var, items, body = m.groups()
-            try:
-                words = shlex.split(items)
-            except ValueError:
-                return None
-            paths = [p for w in words for p in self.expand(w)]
+            sub = re.fullmatch(r"\s*(?:\$\((.+)\)|`(.+)`)\s*", items, re.S)
+            if sub:   # for f in $(find ...): the words of that command's output
+                listed = self.run((sub.group(1) or sub.group(2)).strip())
+                if listed is None:
+                    return None
+                paths = [norm(x) for x in listed[0].split()]
+            else:
+                try:
+                    words = shlex.split(items)
+                except ValueError:
+                    return None
+                paths = [p for w in words for p in self.expand(w)]
         else:
             m = re.fullmatch(r"\s*(.+?)\s*\|\s*while\s+(?:IFS=\s+)?read\s+(?:-r\s+)?(\w+)\s*;\s*do\s+(.+?)\s*;?\s*done\s*",
                              command, re.S)
@@ -406,6 +421,8 @@ class FS:
                             else "ASCII text" if p in self.files else "cannot open")
                     out.append(f"{p}: {kind}")
             return "".join(x + "\n" for x in out), "", 0
+        if head == "git" and self.base is not None and args[:1] in (["diff"], ["status"]):
+            return self._git_changes(args)
         if head == "git" and args[:1] == ["ls-files"]:
             return "".join(f + "\n" for f in sorted(self.files)), "", 0
         if head == "git" and args[:1] == ["show"] and len(args) == 2 and ":" in args[1]:
@@ -416,6 +433,54 @@ class FS:
         if head == "git" and args[:1] == ["ls-tree"]:
             return "".join(f + "\n" for f in sorted(self.files)), "", 0
         return None
+
+
+    def _git_changes(self, args: list[str]) -> tuple[str, str, int] | None:
+        """`git diff [--stat|--name-only] [paths]` and `git status [-s]`
+        against the committed files."""
+        import difflib
+        flags = [a for a in args[1:] if a.startswith("-")]
+        if any(f not in ("--stat", "--name-only", "-s", "--short", "--porcelain", "--no-color", "--")
+               for f in flags):
+            return None
+        want = [norm(a) for a in args[1:] if not a.startswith("-")]
+        base = self.base or {}
+        changed = sorted(p for p in set(base) | set(self.files)
+                         if base.get(p) != self.files.get(p)
+                         and (not want or any(p == w or p.startswith(w + "/") or w == "." for w in want)))
+        if args[0] == "status":
+            if "-s" in flags or "--short" in flags or "--porcelain" in flags:
+                return "".join(f"{' M' if p in base else '??'} {p}\n" for p in changed), "", 0
+            if not changed:
+                return "On branch main\nnothing to commit, working tree clean\n", "", 0
+            mod = "".join(f"\tmodified:   {p}\n" for p in changed if p in base)
+            new = "".join(f"\t{p}\n" for p in changed if p not in base)
+            out = "On branch main\n"
+            if mod:
+                out += 'Changes not staged for commit:\n  (use "git add <file>..." to update what will be committed)\n' + mod + "\n"
+            if new:
+                out += 'Untracked files:\n  (use "git add <file>..." to include in what will be committed)\n' + new + "\n"
+            return out, "", 0
+        if "--name-only" in flags:
+            return "".join(p + "\n" for p in changed if p in base), "", 0
+        if "--stat" in flags:
+            rows = []
+            for p in changed:
+                if p not in base:
+                    continue
+                a, b = base[p].splitlines(), self.files.get(p, "").splitlines()
+                n = sum(1 for x in difflib.ndiff(a, b) if x[:1] in "+-")
+                rows.append(f" {p} | {n} {'+' * (n // 2)}{'-' * (n - n // 2)}")
+            return "".join(r + "\n" for r in rows) + (f" {len(rows)} files changed\n" if rows else ""), "", 0
+        out = []
+        for p in changed:
+            if p not in base:
+                continue
+            out.append(f"diff --git a/{p} b/{p}\n")
+            out.extend(difflib.unified_diff(base[p].splitlines(keepends=True),
+                                            self.files.get(p, "").splitlines(keepends=True),
+                                            f"a/{p}", f"b/{p}"))
+        return "".join(out), "", 0
 
 
 def _strip_redirs(s: str) -> str:
@@ -441,11 +506,156 @@ def _filter(w: list[str], res: tuple[str, str, int]) -> tuple[str, str, int] | N
     if head == "wc" and "-l" in args:
         return f"{len(lines)}\n", err, code
     if head in ("grep", "egrep") and args:
-        flags = "".join(a.lstrip("-") for a in args if a.startswith("-"))
-        pats = [a for a in args if not a.startswith("-")]
+        pats, flags, i = [], "", 0
+        while i < len(args):          # -e PAT may repeat: any of them matches
+            a = args[i]
+            if a in ("-e", "--regexp") and i + 1 < len(args):
+                pats.append(args[i + 1])
+                i += 2
+                continue
+            if a.startswith("-") and len(a) > 1:
+                flags += a.lstrip("-")
+            elif not pats:
+                pats.append(a)
+            i += 1
         if not pats:
             return None
-        rx = re.compile(pats[0].replace(r"\|", "|"), re.I if "i" in flags else 0)
+        fixed = "F" in flags
+        alts = [re.escape(x) if fixed else x.replace(r"\|", "|") for x in pats]
+        try:
+            rx = re.compile("|".join(f"(?:{x})" for x in alts), re.I if "i" in flags else 0)
+        except re.error:
+            return None
         keep = [ln for ln in lines if bool(rx.search(ln)) != ("v" in flags)]
         return "".join(keep), err, 0 if keep else 1
     return None
+
+
+# -- in-place substitutions from the shell ---------------------------------
+def _shell_edits(files: dict[str, str], command: str) -> dict[str, str]:
+    """Apply the `sed -i` / `perl -pi -e` substitutions of a command line."""
+    if not re.search(r"\bsed\b[^|;&]*\s-i|\bperl\b[^|;&]*\s-p?i", command):
+        return files
+    from toolery.tools.shell_basics import split_parts
+    fs = FS(files)
+    command = fs.loop(command) or command
+    out = dict(files)
+    for part in split_parts(command):
+        fs = FS(out)
+        part = fs.loop(part) or part
+        for sub in split_parts(part):
+            out = _one_edit(FS(out), sub.strip()) or out
+    return out
+
+
+def _one_edit(fs: FS, part: str) -> dict[str, str] | None:
+    """The files after one sed/perl stage: plain, `find ... -exec`, or `... | xargs`."""
+    paths: list[str] | None = None
+    m = re.fullmatch(r"(find\s[^|]+?)\s-exec\s+(.+?)\s*(?:\\;|';'|\+)\s*", part, re.S)
+    if m:
+        listed = fs.run(m.group(1))
+        if listed is None:
+            return None
+        paths, part = [norm(x) for x in listed[0].splitlines() if x.strip()], m.group(2)
+    elif "|" in part:
+        src, _, rest = part.rpartition("|")
+        rest = rest.strip()
+        if not rest.startswith("xargs"):
+            return None
+        listed = fs.run(src.strip())
+        if listed is None:
+            return None
+        paths = [norm(x) for x in listed[0].split()]
+        part = re.sub(r"^xargs(?:\s+-\S+)*\s+", "", rest)
+    try:
+        w = shlex.split(part)
+    except ValueError:
+        return None
+    if not w or w[0] not in ("sed", "gsed", "perl"):
+        return None
+    subs, targets, ere = _parse_edit_cmd(w)
+    if subs is None:
+        return None
+    targets = [p for t in targets if t != "{}" for p in fs.expand(t)] + (paths or [])
+    out = dict(fs.files)
+    for t in targets:
+        if t in out:
+            out[t] = _substitute(out[t], subs, ere or w[0] == "perl")
+    return out
+
+
+def _parse_edit_cmd(w: list[str]) -> tuple[list[str] | None, list[str], bool]:
+    """(scripts, file arguments, extended regex) of a sed or perl command."""
+    scripts, targets, ere, inplace, i = [], [], False, False, 1
+    while i < len(w):
+        a = w[i]
+        if a in ("-e", "--expression"):
+            scripts.append(w[i + 1] if i + 1 < len(w) else "")
+            i += 2
+            continue
+        if a.startswith("-") and len(a) > 1 and not scripts and a not in ("-",):
+            body = a[1:]
+            if "E" in body or "r" in body:
+                ere = True
+            if "i" in body:
+                inplace = True
+                if body.endswith("i") and i + 1 < len(w) and w[i + 1] == "":
+                    i += 1        # BSD sed: -i ''
+            if body.endswith("e") and w[0] == "perl" and i + 1 < len(w):
+                scripts.append(w[i + 1])
+                i += 2
+                continue
+            i += 1
+            continue
+        if not scripts:
+            scripts.append(a)
+        else:
+            targets.append(a)
+        i += 1
+    if not inplace or not scripts:
+        return None, [], ere
+    return scripts, targets, ere
+
+
+_SED_S = re.compile(r"^(?:/((?:\\.|[^/])*)/\s*)?s(.)(.*?)(?<!\\)\2(.*?)(?<!\\)\2([gI0-9]*)$", re.S)
+
+
+def _bre_to_py(pat: str) -> str:
+    out, i = [], 0
+    while i < len(pat):
+        c = pat[i]
+        if c == "\\" and i + 1 < len(pat):
+            n = pat[i + 1]
+            out.append(n if n in "(){}+?|" else c + n)
+            i += 2
+            continue
+        out.append("\\" + c if c in "(){}+?|" else c)
+        i += 1
+    return "".join(out)
+
+
+def _substitute(text: str, scripts: list[str], ere: bool) -> str:
+    for script in scripts:
+        for cmd in (x.strip() for x in re.split(r";(?=\s*(?:/|s.))", script)):
+            m = _SED_S.match(cmd)
+            if not m:
+                continue
+            addr, _, pat, rep, flags = m.groups()
+            conv = (lambda x: x) if ere else _bre_to_py
+            try:
+                rx = re.compile(conv(pat), re.I if "I" in flags else 0)
+                arx = re.compile(conv(addr)) if addr else None
+            except re.error:
+                continue
+            rep_py = re.sub(r"(?<!\\)&", r"\\g<0>", rep).replace("\\&", "&")
+            rep_py = re.sub(r"\$(\d)", r"\\\1", rep_py)       # perl's $1
+            count = 0 if "g" in flags else 1
+            lines = text.splitlines(keepends=True)
+            for k, line in enumerate(lines):
+                if arx is None or arx.search(line):
+                    try:
+                        lines[k] = rx.sub(rep_py, line, count=count)
+                    except (re.error, IndexError):
+                        pass
+            text = "".join(lines)
+    return text

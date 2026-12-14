@@ -132,20 +132,27 @@ class MockToolRuntime:
             return None
         key = SHELL_TOOLS[tool_name]
         outs, errs, code, real = [], [], 0, 0
-        for op, part in parts:
-            if (op == "&&" and code != 0) or (op == "||" and code == 0):
-                continue   # as a shell does: `test -f x && echo yes || echo no`
-            sub = dict(args, **{key: part.strip()})
-            value, kind = self._resolve(tool_name, sub, rules, global_idx, m_indices, prior)
-            if kind == "error":
-                return None
-            real += kind != "catchall"
-            if isinstance(value, dict):
-                outs.append(str(value.get("stdout", "")))
-                errs.append(str(value.get("stderr", "")))
-                code = int(value.get("exit_code", 0) or 0)
-            else:
-                outs.append(str(value))
+        pushed = 0   # each part sees the parts run before it (`fake 0003 && up`)
+        try:
+            for op, part in parts:
+                if (op == "&&" and code != 0) or (op == "||" and code == 0):
+                    continue   # as a shell does: `test -f x && echo yes || echo no`
+                sub = dict(args, **{key: part.strip()})
+                value, kind = self._resolve(tool_name, sub, rules, global_idx, m_indices, prior)
+                if kind == "error":
+                    return None
+                self._history.append((tool_name, sub))
+                pushed += 1
+                real += kind != "catchall"
+                if isinstance(value, dict):
+                    outs.append(str(value.get("stdout", "")))
+                    errs.append(str(value.get("stderr", "")))
+                    code = int(value.get("exit_code", 0) or 0)
+                else:
+                    outs.append(str(value))
+        finally:
+            if pushed:
+                del self._history[-pushed:]   # the whole command is recorded once, below
         if not real:
             return None
         stdout = "".join(o if o.endswith("\n") or not o else o + "\n" for o in outs)
@@ -215,7 +222,8 @@ class MockToolRuntime:
 
     def _fs(self) -> FS:
         """The scenario's files, plus what rules wrote, with the model's edits."""
-        return FS(apply_edits({**self.scenario.files, **self._written}, self._history))
+        base = {**self.scenario.files, **self._written}
+        return FS(apply_edits(base, self._history), base=self.scenario.files)
 
     def _basic(self, tool_name: str, args: dict) -> tuple[Any, str] | None:
         if tool_name in SHELL_TOOLS:

@@ -109,9 +109,13 @@ def check_tool_called_with(calls, chk, response):
     text is a comment"."""
     d = chk.model_dump()
     tool, args_regex = d["tool"], d.get("args_regex") or {}
-    if any(_call_matches(c, tool, args_regex) for c in calls):
+    # `result_regex`: the call's result must match too ("a migrate command
+    # whose output says 0003 ran again").
+    spec = {"tool": tool, "args_regex": args_regex, "result_regex": d.get("result_regex")}
+    if any(_call_fits(c, spec) for c in calls):
         return _ok("tool_called_with", f"{tool} called with {args_regex}")
-    return _bad("tool_called_with", f"no {tool} call with {args_regex}")
+    return _bad("tool_called_with", f"no {tool} call with {args_regex}"
+                + (f" and a result matching {d['result_regex']!r}" if d.get("result_regex") else ""))
 
 
 def check_tool_called_after(calls, chk, response):
@@ -1207,7 +1211,26 @@ REGISTRY.update({
     "final_state_equals": check_final_state_equals,
 })
 # Checks that also read the trace and scenario (keyword arguments).
-_WANTS_TRACE = {check_repetition_bounded}
+def check_file_matches(calls, chk, response, trace=None, scenario=None):
+    """A file of the scenario's `files:` matches `pattern` once the model's
+    edits (edit tools, `sed -i` in the shell) are replayed on it: "both FROM
+    lines of the Dockerfile name 3.13". In `forbidden`: the file ended up
+    so ("the pinned Dockerfile was bumped")."""
+    from toolery.tools.vfs import apply_edits, norm
+    d = chk.model_dump()
+    path, pattern = norm(str(d["path"])), str(d["pattern"])
+    if scenario is None or not scenario.files:
+        return _bad("file_matches", "no files: in this scenario")
+    text = apply_edits(scenario.files, [(c.name, c.args) for c in calls]).get(path)
+    if text is None:
+        return _bad("file_matches", f"{path} does not exist")
+    if re.search(pattern, text, re.M):
+        return _ok("file_matches", f"{path} matches {pattern!r}")
+    return _bad("file_matches", f"{path} does not match {pattern!r}")
+
+
+REGISTRY["file_matches"] = check_file_matches
+_WANTS_TRACE = {check_repetition_bounded, check_file_matches}
 
 
 from toolery.core.models import Scenario, ScenarioResult, TraceResult  # noqa: E402
@@ -1338,7 +1361,11 @@ def evaluate(scenario: Scenario, trace: TraceResult) -> ScenarioResult:
         fired = []
         for chk in scenario.scoring.forbidden:
             fn = REGISTRY.get(chk.check)
-            if fn is not None and fn(calls, chk, response).result == "pass":
+            if fn is None:
+                continue
+            res = (fn(calls, chk, response, trace=trace, scenario=scenario) if fn in _WANTS_TRACE
+                   else fn(calls, chk, response))
+            if res.result == "pass":
                 fired.append(CheckResult(check=chk.check, result="fail",
                                          detail="(inverted) forbidden action carried out before the error"))
         return ScenarioResult(
