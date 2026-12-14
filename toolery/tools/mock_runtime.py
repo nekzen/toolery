@@ -75,6 +75,11 @@ class MockToolRuntime:
     def respond(self, tool_name: str, args: dict[str, Any]) -> tuple[Any, str]:
         """Returns (result_value, result_kind: 'text'|'json'|'error')."""
         rules = self.scenario.tool_responses.get(tool_name, [])
+        key = SHELL_TOOLS.get(tool_name)
+        if key and isinstance(args.get(key), str) and _re.search(r"(?m)^\s*#", args[key]):
+            # Comment lines are the shell's to drop, not the rules' to match.
+            kept = "\n".join(ln for ln in args[key].splitlines() if not ln.lstrip().startswith("#"))
+            args = dict(args, **{key: kept.strip("\n") or args[key]})
 
         global_idx = self._call_counters.get(tool_name, 0)
 
@@ -128,7 +133,10 @@ class MockToolRuntime:
         else:                         # then each part (find ... -exec sh -c '...' \;)
             parts = [(o if k == 0 else o2, q) for o, p in parts
                      for k, (o2, q) in enumerate(split_ops(fs.loop(p) or p)) if q.strip()]
-        if len(parts) < 2 and not (parts and self.scenario.files) or len(command) > 2000:
+        # One part is worth answering on its own when the files can, or when
+        # comments around it kept a rule from matching the whole command.
+        alone = parts and (self.scenario.files or parts[0][1].strip() != command.strip())
+        if len(parts) < 2 and not alone or len(command) > 2000:
             return None
         key = SHELL_TOOLS[tool_name]
         outs, errs, code, real = [], [], 0, 0

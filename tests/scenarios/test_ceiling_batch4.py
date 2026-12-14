@@ -197,3 +197,9 @@ def test_reminders_in_a_loop_pass():
 ])
 def test_reminders_wrong_ends_fail(calls):
     assert _status(PR, calls, PR_DONE)[0] == "fail"
+
+
+def test_shell_comments_do_not_hide_commands():
+    # An apostrophe in a comment ("Let's") once swallowed the command after it.
+    r = _play(PR, [sh("# Let's remind the one I know is overdue.\nbilling remind INV-3101  # it's 73 days\n")], "x")
+    assert "Reminder queued for INV-3101" in r.trace.tool_calls[0].result["stdout"]
