@@ -127,3 +127,11 @@ def test_echo_redirect_writes_a_file():
     files = apply_edits(FILES, [("bash_exec", {"command": "echo hi > out.txt; echo there >> out.txt"})])
     assert files["out.txt"] == "hi\nthere\n"
     assert "out.txt" not in apply_edits(FILES, [("bash_exec", {"command": "echo hi > /dev/null"})])
+
+
+def test_while_read_with_ifs_and_tail_plus():
+    files = {"q.csv": "order,amount\nA-1,5\nA-2,7\n"}
+    fs = FS(files)
+    assert fs.run("tail -n +2 q.csv")[0] == "A-1,5\nA-2,7\n"
+    assert fs.loop("tail -n +2 q.csv | while IFS=, read o a; do pay $o $a; done") == "pay A-1 5; pay A-2 7"
+    assert fs.loop("while IFS=, read -r o a; do pay $o $a; done < q.csv") == "pay order amount; pay A-1 5; pay A-2 7"
