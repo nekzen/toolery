@@ -34,6 +34,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   refund that doesn't fit), very-hard-37 (payment reminders across three
   pages of a CLI listing, by due date against `as of`, leaving out the
   customer on a payment plan).
+- World fixes after the full runs: very-hard-24 took an instrumentation
+  edit that merely printed `quantity` for the fix (tests went green, the
+  file read back fixed); the fix now needs quantity in a product.
+  very-hard-32: `git status` was always clean; the files answer now.
+  VFS: `git add`, and `git commit -m` (status and diff then compare with
+  the last commit).
 - Mock runtime: shell comments are dropped before rules match (`# ...`
   lines, and a `#` comment after a command); an apostrophe in a comment
   used to open a quote and swallow the commands after it (world fix

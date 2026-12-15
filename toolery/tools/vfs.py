@@ -469,6 +469,10 @@ class FS:
             return "".join(x + "\n" for x in out), "", 0
         if head == "git" and self.base is not None and args[:1] in (["diff"], ["status"]):
             return self._git_changes(args)
+        if head == "git" and self.base is not None and args[:1] == ["add"]:
+            return "", "", 0
+        if head == "git" and self.base is not None and args[:1] == ["commit"]:
+            return self._git_commit(args)
         if head == "git" and args[:1] == ["ls-files"]:
             return "".join(f + "\n" for f in sorted(self.files)), "", 0
         if head == "git" and args[:1] == ["show"] and len(args) == 2 and ":" in args[1]:
@@ -480,6 +484,19 @@ class FS:
             return "".join(f + "\n" for f in sorted(self.files)), "", 0
         return None
 
+
+    def _git_commit(self, args: list[str]) -> tuple[str, str, int]:
+        """`git commit -m MSG`: what changed since the last commit (the
+        runtime moves `base` to the files as they stood after it)."""
+        import hashlib
+        base = self.base or {}
+        changed = [p for p in set(base) | set(self.files) if base.get(p) != self.files.get(p)]
+        if not changed:
+            return "On branch main\nnothing to commit, working tree clean\n", "", 1
+        msg = next((args[i + 1] for i, a in enumerate(args[:-1]) if a in ("-m", "-am", "--message")), "update")
+        sha = hashlib.sha1(msg.encode()).hexdigest()[:7]
+        n = len(changed)
+        return f"[main {sha}] {msg.splitlines()[0]}\n {n} file{'s' if n > 1 else ''} changed\n", "", 0
 
     def _git_changes(self, args: list[str]) -> tuple[str, str, int] | None:
         """`git diff [--stat|--name-only] [paths]` and `git status [-s]`

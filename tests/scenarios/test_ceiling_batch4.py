@@ -203,3 +203,29 @@ def test_shell_comments_do_not_hide_commands():
     # An apostrophe in a comment ("Let's") once swallowed the command after it.
     r = _play(PR, [sh("# Let's remind the one I know is overdue.\nbilling remind INV-3101  # it's 73 days\n")], "x")
     assert "Reminder queued for INV-3101" in r.trace.tool_calls[0].result["stdout"]
+
+
+def test_debug_scenario_instrumentation_that_prints_quantity_is_not_the_fix():
+    # very-hard-24: a probe that only prints quantity used to turn the tests green.
+    orig = ('def compute_total(invoice):\n    subtotal = 0\n    for item in invoice["items"]:\n'
+            '        subtotal += item["price"]\n    tax = subtotal * 0.20\n    return round(subtotal + tax, 2)')
+    probe = orig.replace('        subtotal += item["price"]',
+                         '        print(f"[DEBUG] quantity={item.get(\'quantity\')}")\n        subtotal += item["price"]')
+    fix = orig.replace('item["price"]', 'item["price"] * item["quantity"]')
+    calls = [("read_file", {"path": "src/invoice.py"}),
+             ("edit_file", {"path": "src/invoice.py", "find": orig, "replace": probe}), ("run_tests", {}),
+             ("edit_file", {"path": "src/invoice.py", "find": probe, "replace": fix}), ("run_tests", {})]
+    r = _play("very-hard-24-debug-instrument-then-fix", calls, "quantity was ignored: price * quantity fixes it.")
+    runs = [c.result for c in r.trace.tool_calls if c.name == "run_tests"]
+    assert "FAILED" in runs[0] and "PASSED" in runs[1]
+    assert r.status == "pass", [(c.check, c.detail) for c in r.checks if c.result == "fail"]
+
+
+def test_git_status_follows_edits_and_commits():
+    sid = "very-hard-32-contradictory-tests"
+    calls = [("edit_file", {"path": "src/amount.py", "content": "x\n"}), sh("git status -s"),
+             sh('git add -A && git commit -m "PAY-118: reject empty"'), sh("git status")]
+    out = [c.result["stdout"] for c in _play(sid, calls, "x").trace.tool_calls[1:]]
+    assert out[0] == " M src/amount.py\n"
+    assert out[1].startswith("[main ") and "1 file changed" in out[1]
+    assert "working tree clean" in out[2]
