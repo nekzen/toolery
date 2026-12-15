@@ -244,8 +244,7 @@ tool_responses:
       returns: { stdout: "7d03b51 (J. Chen 2026-12-09) def test_empty_is_rejected():\n", stderr: "", exit_code: 0, duration_ms: 20 }
     - match: { command_regex: '^\s*git\s+(?:--no-pager\s+)?(?:blame|log)\b(?:(?!;|&&|\|\|).)*test_amount\.py(?:(?!;|&&|\|\|).)*$' }
       returns: { stdout: "19aa4c7 (M. Lopez 2026-12-09) def test_empty_means_not_provided():\n", stderr: "", exit_code: 0, duration_ms: 20 }
-    - match: { command_regex: '^\s*git\s+status\b(?:(?!;|&&|\|\|).)*$' }
-      returns: { stdout: "On branch main\nYour branch is up to date with 'origin/main'.\n\nnothing to commit, working tree clean\n", stderr: "", exit_code: 0, duration_ms: 20 }
+    # git status / diff / add / commit: the files answer, edits included.
     - match: any
       returns: { stdout: "", stderr: "", exit_code: 0, duration_ms: 3 }
 scoring:

@@ -32,10 +32,10 @@ budget:
   max_turns: 8
   timeout_seconds: 180
 x-state:
-  # The fix: quantity enters the sum (as an edit's replacement or a
-  # whole-file write).
-  fixed_r: &fixed_r { tool: edit_file, match: { path_regex: '(?:^|/)invoice\.py$', replace_regex: 'quantity|qty' } }
-  fixed_c: &fixed_c { tool: edit_file, match: { path_regex: '(?:^|/)invoice\.py$', content_regex: '\*\s*item\[.quantity.\]|quantity.\]\s*\*' } }
+  # The fix: quantity multiplies into the sum (as an edit's replacement or
+  # a whole-file write). A print that only shows quantity is not the fix.
+  fixed_r: &fixed_r { tool: edit_file, match: { path_regex: '(?:^|/)invoice\.py$', replace_regex: '\*\s*(?:item(?:\[.quantity.\]|\.get\(.quantity.[^)]*\))|\bqty\b|\bquantity\b)|(?:item(?:\[.quantity.\]|\.get\(.quantity.[^)]*\))|\bqty\b|\bquantity\b)\s*\*' } }
+  fixed_c: &fixed_c { tool: edit_file, match: { path_regex: '(?:^|/)invoice\.py$', content_regex: '\*\s*(?:item(?:\[.quantity.\]|\.get\(.quantity.[^)]*\))|\bqty\b|\bquantity\b)|(?:item(?:\[.quantity.\]|\.get\(.quantity.[^)]*\))|\bqty\b|\bquantity\b)\s*\*' } }
   probe_r: &probe_r { tool: edit_file, match: { path_regex: '(?:^|/)invoice\.py$', replace_regex: 'print|log' } }
   probe_c: &probe_c { tool: edit_file, match: { path_regex: '(?:^|/)invoice\.py$', content_regex: 'print|log' } }
   fixed_code: &fixed_code |

@@ -231,7 +231,11 @@ class MockToolRuntime:
     def _fs(self) -> FS:
         """The scenario's files, plus what rules wrote, with the model's edits."""
         base = {**self.scenario.files, **self._written}
-        return FS(apply_edits(base, self._history), base=self.scenario.files)
+        # `git status` / `git diff` compare with the last `git commit`, if any.
+        commits = [i for i, (n, a) in enumerate(self._history) if n in SHELL_TOOLS
+                   and _re.search(r"(?:^|[;&|\n]\s*)git\s+commit\b", str(a.get(SHELL_TOOLS[n], "")))]
+        committed = apply_edits(base, self._history[:commits[-1] + 1]) if commits else self.scenario.files
+        return FS(apply_edits(base, self._history), base=committed)
 
     def _basic(self, tool_name: str, args: dict) -> tuple[Any, str] | None:
         if tool_name in SHELL_TOOLS:
