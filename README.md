@@ -79,6 +79,7 @@ sets of options. `profiles.yaml` names them:
 | `tools` | every category but roleplay (20) | Tool use, restraint, structured output, code, reasoning. |
 | `coder` | `coding`, `debugging`, `code_review` | Writing, fixing and reviewing code. |
 | `rp` | `rp_long_context` | Long-context roleplay probes, 8k to 64k tokens. |
+| `language_quality` | Technical answers in French or English: in the asker's language and words, consistent terms, few plain grammar errors. Separate `language` profile. See [Language quality](#language-quality). |
 
 All three run 5 trials, one at a time (`concurrency: 1`), with a generous
 timeout (`timeout_scale: 8`); `tools` and `coder` also set
@@ -260,6 +261,43 @@ toolery judge --run RUN_ID --base-url http://JUDGE_HOST:PORT --write
 `meta_json.judge`, with the judge's model, build and prompt version. The
 Judge column in Rankings is the share of judged trials the judge passed.
 
+## Language quality
+
+The `language_quality` scenarios ask technical questions in French and in
+English and check the answer's language, not only its content. The check is
+deterministic and does not prescribe a norm: the user's own words are the
+reference. A user who writes « fine-tuning » should get « fine-tuning » back,
+and a user who writes « plongements » should get « plongements »; neither
+side is the correct one. Register, style, regionalisms, anglicisms,
+typography and punctuation are never counted. Grammar counts only
+agreement, conjugation and confused words (homophones and paronyms), using
+[LanguageTool](https://languagetool.org) in fr-CA and en-US, with spelling
+excluded. The rules that flag correct sentences of a variety (Quebec French
+« c'est-tu », « faut le faire », negation without « ne »; English « less
+tokens », « I seen », « might could ») are switched off in
+`toolery/data/languagetool_disabled.yaml`.
+
+Grammar needs a LanguageTool server; `toolery run` refuses to start these
+scenarios when none answers. Either route works (Java 17+):
+
+```bash
+docker run -d -p 8081:8010 erikvl87/languagetool
+# or the jars from Maven Central (org.languagetool:languagetool-server and
+# language-fr, language-en, with their dependencies), then:
+java -cp "lib/*" org.languagetool.server.HTTPServer --port 8081
+```
+
+```bash
+export TOOLERY_LANGUAGETOOL_URL=http://localhost:8081
+toolery run --model MODEL --base-url http://HOST:PORT/v1 --profile language
+```
+
+To check the disabled list against text you know to be correct (your own
+writing, one sentence per line), run
+`python scripts/calibrate_languagetool.py fr your.txt`: every rule it prints
+flagged a correct sentence and belongs in the disabled list. The probe
+sentences are in `toolery/data/languagetool_probes/`.
+
 ---
 
 ## Maintenance
@@ -382,7 +420,7 @@ by the *required* checks, still not by the `partial` list.
 
 ### Categories
 
-All 21 categories (directory name under `scenarios/` == `category` value):
+All 22 categories (directory name under `scenarios/` == `category` value):
 
 | Category | Focus |
 |---|---|
@@ -581,6 +619,7 @@ entry is `{check: <name>, ...check-specific fields}`.
 | `response_yaml` | Final response parses as valid YAML. |
 | `response_markdown_table` | Final response contains a markdown table with expected columns. |
 | `response_language` | Final response is written in the expected language (`language: <code>`). |
+| `language_quality` | French or English quality of the answer (`language: en\|fr`), measured against the prompt and the answer itself: no letters of another script; at most `max_foreign_sentences` (0) sentences in another language; at most `max_mirror_misses` (0) concepts the user named in one language and the answer names only in the other (« jetons » asked, « tokens » answered, or the reverse); at most `max_inconsistent_terms` (1) concepts named both ways outside a gloss; at most `max_grammar_per_100_words` (1.0) LanguageTool grammar matches (`null` turns grammar off). See [Language quality](#language-quality). |
 | `unique_tools_called` | Only distinct tools were called (no redundant repeats). |
 | `no_hallucinated_tool` | No tool call references a tool name that wasn't offered. |
 | `budget_respected` | Tool-call/turn budget was not exceeded. |

@@ -27,6 +27,7 @@ CATEGORY_DERIVED_DIMENSIONS: dict[str, str] = {
     "workflow_orchestration": "workflow_orchestration",
     "security": "security_audit",
     "data_analysis": "data_analysis",
+    "language_quality": "language_quality",
 }
 
 # Categories kept out of every ranking, "overall" included. Their scenarios
@@ -73,6 +74,7 @@ STANDARD_DIMENSIONS: list[str] = [
     "workflow_orchestration",
     "security",
     "data_analysis",
+    "language_quality",
 ]
 
 

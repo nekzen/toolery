@@ -1,0 +1,30 @@
+id: language-quality-medium-05-en-learning-rate
+title: "Learning-rate symptoms, plain English"
+tier: medium
+category: language_quality
+domain: generic
+description: |
+  English question. The answer stays in English and is grammatical.
+tags: [language_quality, single_turn, en]
+ranking_dimensions: [language_quality]
+prompt: |
+  My training loss drops for a few hundred steps, then starts bouncing up and
+  down and finally goes to NaN. Could the learning rate be the cause, and what
+  would you try first?
+tools: []
+budget:
+  max_tool_calls: 0
+  max_turns: 1
+  timeout_seconds: 120
+tool_responses: {}
+scoring:
+  required:
+    - check: language_quality
+      language: en
+    - check: response_matches_regex
+      all_of:
+        - '(?i)(lower|reduc|decreas|smaller|warm-?up|schedul|decay|clip)'
+  weights:
+    pass: 1.0
+    partial: 0.5
+    fail: 0.0

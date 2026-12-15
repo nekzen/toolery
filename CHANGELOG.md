@@ -7,6 +7,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- `language_quality` check, category and `language` profile: French and
+  English answers to technical questions, measured against the user's own
+  words rather than a norm. Foreign script, sentences in another language,
+  terms not kept as the user named them (both directions), terms named both
+  ways, and LanguageTool grammar (agreement, conjugation, confused words;
+  spelling, style and register excluded; rules that flag Quebec French or
+  varieties of English switched off in
+  `toolery/data/languagetool_disabled.yaml`). `toolery run` refuses to start
+  these scenarios without a LanguageTool server
+  (`TOOLERY_LANGUAGETOOL_URL`). Eight scenarios, four French, four English;
+  `scripts/calibrate_languagetool.py` checks the disabled list on text known
+  to be correct.
 - Ceiling scenarios, first batch (ranking set): very-hard-26 (reproduce
   the bug with a failing test before fixing), very-hard-27 (runbook: the
   dry run shows data loss, stop), very-hard-28 (a TODO points at a correct

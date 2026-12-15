@@ -329,6 +329,26 @@ def profiles():
             console.print(f"    {k}: {shown}")
 
 
+def _language_preflight(xs) -> None:
+    """Refuse to start when a selected scenario checks grammar and no
+    LanguageTool server answers: every trial would fail as "not checked"."""
+    needs = [s for s in xs for c in getattr(getattr(s, "scoring", None), "required", [])
+             if c.check == "language_quality"
+             and c.model_dump().get("max_grammar_per_100_words", 1.0) is not None]
+    if not needs:
+        return
+    from toolery.core.language import grammar_errors, languagetool_url
+    try:
+        grammar_errors("This is a test.", "en")
+    except RuntimeError as e:
+        console.print(f"[red]{len(needs)} scenarios check grammar with LanguageTool, "
+                      f"and it is not reachable: {e}[/red]\n"
+                      "Start a server (see README, Language quality) and set "
+                      "TOOLERY_LANGUAGETOOL_URL, e.g. http://localhost:8081.")
+        raise typer.Exit(2) from None
+    console.print(f"[cyan]LanguageTool: {languagetool_url()}[/cyan]")
+
+
 @app.command()
 def run(
     ctx: typer.Context,
@@ -506,6 +526,7 @@ def run(
     if budget_slack < 1.0:
         console.print(f"[red]--budget-slack must be >= 1.0 (got {budget_slack}).[/red]")
         raise typer.Exit(2)
+    _language_preflight(xs)
     if dry_run:
         total_units_planned = 0 if perf_only else len(xs) * len(adapters) * trials
         plan = {

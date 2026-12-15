@@ -1,0 +1,17 @@
+Y'all should check the logs first.
+She be working late most nights.
+It ain't broken, it's just slow.
+We're gonna rerun the benchmark tomorrow.
+The data is noisy, so the model overfits.
+The data are noisy, so the model overfits.
+Me and him wrote the tokenizer.
+Who did you send the patch to?
+I might could finish it tonight.
+There's three layers that matter here.
+The team are reviewing the results.
+Less tokens means a cheaper prompt.
+If I was you, I'd lower the learning rate.
+They was right about the cache.
+I seen the error in the trace.
+We need to further optimize the kernel.
+Hopefully the run finishes tonight.

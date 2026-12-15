@@ -41,7 +41,7 @@ EXPECTED_COUNTS = {
 # using the same ~2/2/2/1-2 per-category split, shifting the totals here.
 EXPECTED_TIER_COUNTS = {
     "easy": 60,
-    "medium": 63,
+    "medium": 71,  # +8 language_quality (2026-12)
     "hard": 127,   # + 30 rp_long_context scenarios of the snowline story
     "very_hard": 42,  # +12 ceiling scenarios (26..37), 2026-12
 }

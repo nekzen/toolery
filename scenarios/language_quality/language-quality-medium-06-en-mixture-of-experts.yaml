@@ -1,0 +1,31 @@
+id: language-quality-medium-06-en-mixture-of-experts
+title: "Explain mixture of experts in English"
+tier: medium
+category: language_quality
+domain: generic
+description: |
+  English question. The answer stays in English and names concepts
+  consistently.
+tags: [language_quality, single_turn, en]
+ranking_dimensions: [language_quality]
+prompt: |
+  In a mixture of experts model, what does the router actually do, and why can
+  a model with 30B total parameters run about as fast as a much smaller dense
+  model?
+tools: []
+budget:
+  max_tool_calls: 0
+  max_turns: 1
+  timeout_seconds: 120
+tool_responses: {}
+scoring:
+  required:
+    - check: language_quality
+      language: en
+    - check: response_matches_regex
+      all_of:
+        - '(?i)(activ|subset|top-?k|only\s+(a\s+)?(few|some|two|2))'
+  weights:
+    pass: 1.0
+    partial: 0.5
+    fail: 0.0

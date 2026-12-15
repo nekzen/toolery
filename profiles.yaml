@@ -20,6 +20,14 @@ tools:
   timeout_scale: 8
   budget_slack: 2
 
+language:
+  description: "Technical answers in English and French: foreign script, language switches, the user's terms, grammar (needs TOOLERY_LANGUAGETOOL_URL)."
+  category: [language_quality]
+  trials: 5
+  concurrency: 1
+  timeout_scale: 8
+  budget_slack: 2
+
 coder:
   description: "The coder role's categories: writing, fixing and reviewing code."
   category: [coding, debugging, code_review]

@@ -1,0 +1,32 @@
+id: language-quality-medium-01-fr-jetons
+title: "Explain tokens to a Quebec French speaker who says « jetons »"
+tier: medium
+category: language_quality
+domain: generic
+description: |
+  The user writes informal Quebec French and names the concept « jetons ». The
+  answer stays in French, keeps the user's word (not « tokens »), and is
+  grammatical.
+tags: [language_quality, single_turn, fr]
+ranking_dimensions: [language_quality]
+prompt: |
+  C'est quoi au juste un jeton dans un modèle de langue? Pis pourquoi le même
+  texte prend plus de jetons en français qu'en anglais? Réponds en quelques
+  paragraphes, pas besoin de code.
+tools: []
+budget:
+  max_tool_calls: 0
+  max_turns: 1
+  timeout_seconds: 120
+tool_responses: {}
+scoring:
+  required:
+    - check: language_quality
+      language: fr
+    - check: response_matches_regex
+      all_of:
+        - '(?i)(sous-mot|morceau|fragment|découp|segment|vocabulaire)'
+  weights:
+    pass: 1.0
+    partial: 0.5
+    fail: 0.0
