@@ -88,6 +88,10 @@ def split_ops(command: str) -> list[tuple[str, str]]:
             cur.append(command[i:i + 2])   # an escaped character, e.g. find's \;
             i += 2
             continue
+        elif ch == "#" and (not cur or "".join(cur)[-1:].isspace()):
+            while i < len(command) and command[i] != "\n":   # a comment, to the end of the line
+                i += 1
+            continue
         elif ch in "'\"":
             quote = ch
             cur.append(ch)

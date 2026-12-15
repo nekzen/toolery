@@ -34,6 +34,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   refund that doesn't fit), very-hard-37 (payment reminders across three
   pages of a CLI listing, by due date against `as of`, leaving out the
   customer on a payment plan).
+- Mock runtime: shell comments are dropped before rules match (`# ...`
+  lines, and a `#` comment after a command); an apostrophe in a comment
+  used to open a quote and swallow the commands after it (world fix
+  after the first very-hard-37 run).
 - Mock runtime: loops over literal words unroll in scenarios without
   `files:`. VFS: `while IFS=, read a b ...` (several fields, `< file`)
   and `tail -n +K`.
