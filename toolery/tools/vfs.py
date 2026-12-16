@@ -70,7 +70,7 @@ class FS:
         dirs = {"."}
         for f in self.files:
             d = posixpath.dirname(f)
-            while d:
+            while d and d not in dirs:   # dirname("/") is "/": stop on a repeat
                 dirs.add(d)
                 d = posixpath.dirname(d)
         self.dirs = dirs
