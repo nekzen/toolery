@@ -2,7 +2,9 @@
 # fire on correct sentences of a variety of the language rather than on
 # errors. Found with scripts/calibrate_languagetool.py over
 # toolery/data/languagetool_probes/ (LanguageTool 6.6). Add a rule here
-# whenever it flags a correct sentence; never to make a model pass.
+# whenever it flags a correct sentence; never to make a model pass. An
+# entry with `text` (regex on the flagged words) and optional `before`
+# (regex on the text just before them) tolerates that form only.
 #
 # Only these categories are read at all: fr CAT_GRAMMAIRE,
 # CAT_HOMONYMES_PARONYMES and TYPOS; en GRAMMAR, CONFUSED_WORDS and TYPOS;
@@ -13,6 +15,18 @@ fr:
   - { id: ES_TU, why: "interrogative -tu: « C'est-tu correct? »" }
   - { id: IL_FAUT, why: "« faut le faire » without « il »" }
   - { id: P_V_PAS, why: "negation without « ne »: « c'est pas compliqué »" }
+  - { id: YA, why: "« Ya » for « y'a », a usual informal spelling" }
+  # Forms, not whole rules: the rule still counts elsewhere (« tu va »).
+  - { id: ACCORD_R_PERS_VERBE, text: "^(?i:vas|\\w+ons)$", before: "(?i)\\bj(?:e\\s+|')$",
+      why: "« je vas » (Quebec, Acadian), « j'avons », « je parlons » (Acadian)" }
+  - { id: ACCORD_R_PERS_VERBE, text: "^(?i:j(?:e\\s+|['’])(?:vas|\\w+ons))$",
+      why: "the same, when the match takes in the pronoun" }
+  - { id: ILS_VERBE, text: "(?i)ont$", before: "(?i)\\bils\\s+$",
+      why: "« ils parlont » (Acadian)" }
+  - { id: A_A_ACCENT, text: "^A$", before: "(?:^|[.!?]\\s+)$",
+      why: "« A dit que… », a = elle (Quebec, Acadian)" }
+  - { id: AUX_AVOIR_VCONJ, text: ".", before: "(?:^|[.!?]\\s+)A\\s+$",
+      why: "« A dirait que… », a = elle" }
 en:
   - { id: FEWER_LESS, why: "« less tokens »" }
   - { id: AGREEMENT_SENT_START_2, why: "notional agreement: « Less tokens means a cheaper prompt »" }

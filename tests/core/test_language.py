@@ -194,3 +194,18 @@ def test_live_languagetool():
                   / f"{lang}.txt").read_text()
         assert L.grammar_errors(probes, lang)[0] == [], lang
 
+
+
+def test_tolerated_forms_only_after_their_pronoun(monkeypatch):
+    import json
+    monkeypatch.setenv("TOOLERY_LANGUAGETOOL_URL", "http://lt.example")
+    text = "Je vas le faire. Tu va le faire."
+
+    def m(word):
+        a = text.index(word)
+        return {"rule": {"id": "ACCORD_R_PERS_VERBE", "category": {"id": "CAT_GRAMMAIRE"}},
+                "offset": a, "length": len(word), "message": ""}
+    raw = json.dumps({"matches": [m("vas"), m("va ")]})
+    monkeypatch.setattr(L, "_lt_raw", lambda url, t, lang: raw)
+    errs, _ = L.grammar_errors(text, "fr")
+    assert [e["text"] for e in errs] == ["va "]
