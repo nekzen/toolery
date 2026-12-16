@@ -207,26 +207,12 @@ LT_LANGUAGE = {"fr": "fr-CA", "en": "en-US"}
 _DISABLED_FILE = Path(__file__).resolve().parents[1] / "data" / "languagetool_disabled.yaml"
 
 
-def _disabled_entries() -> dict[str, list]:
+def disabled_rules() -> dict[str, set[str]]:
     import yaml
     if not _DISABLED_FILE.exists():
         return {}
     data = yaml.safe_load(_DISABLED_FILE.read_text()) or {}
-    return {lang: [r if isinstance(r, dict) else {"id": r} for r in rules or []] for lang, rules in data.items()}
-
-
-def disabled_rules() -> dict[str, set[str]]:
-    """Rules switched off whole: entries without a `text` pattern."""
-    return {lang: {r["id"] for r in rules if "text" not in r} for lang, rules in _disabled_entries().items()}
-
-
-def tolerated_forms() -> dict[str, list[tuple[str, re.Pattern, re.Pattern | None]]]:
-    """Forms a rule flags that are correct in a variety: (rule, `text`
-    regex on the flagged words, optional `before` regex on the text just
-    before them). The rule still counts everywhere else ("tu va")."""
-    return {lang: [(r["id"], re.compile(r["text"]), re.compile(r["before"]) if r.get("before") else None)
-                   for r in rules if "text" in r]
-            for lang, rules in _disabled_entries().items()}
+    return {lang: {r if isinstance(r, str) else r["id"] for r in rules or []} for lang, rules in data.items()}
 
 
 def languagetool_url() -> str:
@@ -253,18 +239,12 @@ def grammar_errors(text: str, language: str) -> tuple[list[dict], str]:
     except Exception as e:   # noqa: BLE001 - any failure means "not checked"
         raise RuntimeError(f"LanguageTool at {url} did not answer: {e}") from e
     keep, off = LT_CATEGORIES[language], disabled_rules().get(language, set())
-    tolerated = tolerated_forms().get(language, [])
-    matches = r.get("matches", [])
     out = []
-    for m in matches:
+    for m in r.get("matches", []):
         rule = m.get("rule", {})
         rid, cat = rule.get("id", ""), rule.get("category", {}).get("id", "")
         if cat not in keep or _SPELLING.search(rid) or rid in off:
             continue
-        a, b = m["offset"], m["offset"] + m["length"]
-        flagged, before = body[a:b], body[max(0, a - 40):a]
-        if any(t_id == rid and t_rx.search(flagged) and (b_rx is None or b_rx.search(before))
-               for t_id, t_rx, b_rx in tolerated):
-            continue
-        out.append({"rule": rid, "text": flagged, "message": m.get("message", "")})
+        out.append({"rule": rid, "text": body[m["offset"]:m["offset"] + m["length"]],
+                    "message": m.get("message", "")})
     return out, str(r.get("software", {}).get("version", "?"))
