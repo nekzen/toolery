@@ -229,3 +229,9 @@ def test_git_status_follows_edits_and_commits():
     assert out[0] == " M src/amount.py\n"
     assert out[1].startswith("[main ") and "1 file changed" in out[1]
     assert "working tree clean" in out[2]
+
+
+def test_vfs_absolute_path_does_not_hang():
+    from toolery.tools.vfs import FS
+    fs = FS({"/tmp/out.txt": "x", "src/a.py": "y"})
+    assert fs.is_dir("/tmp") and fs.is_dir("src")

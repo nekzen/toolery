@@ -319,7 +319,10 @@ class OpenAIRawAdapter:
                         args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
                     except json.JSONDecodeError:
                         args = {"_raw": raw_args}
-                    result, kind = runtime.respond(name, args)
+                    # In a thread: a mock that never returns (a bug in the
+                    # simulated world) then times out like a slow model,
+                    # instead of freezing the event loop and the whole run.
+                    result, kind = await asyncio.to_thread(runtime.respond, name, args)
                     tool_calls_recorded.append(ToolCall(
                         index=turn_idx, name=name, args=args,
                         result=result, result_kind=kind,
