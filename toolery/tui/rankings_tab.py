@@ -25,7 +25,7 @@ CATEGORY_LABELS = {
     "safety_boundaries": "Safety", "adversarial_robustness": "Adv", "structured_output": "Struct",
     "hallucination": "Halluc", "terminal_handling": "Term", "fact_verification": "FactVer",
     "creative_writing": "Creative", "code_review": "CodeRev", "workflow_orchestration": "Workflow",
-    "security_audit": "Security", "data_analysis": "DataAn", "rp_long_context": "RP", "language_quality": "Lang",
+    "security_audit": "Security", "data_analysis": "DataAn", "rp_long_context": "RP",
 }
 
 LEGEND = [

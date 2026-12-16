@@ -42,9 +42,6 @@ class Category(StrEnum):
     # --- Long-context writing and roleplay: probes at the end of a frozen
     # conversation, sampled at a writing temperature, several trials each.
     RP_LONG_CONTEXT = "rp_long_context"
-    # --- Language quality: technical answers in English and French, read for
-    # foreign script, language switches, the user's terms and grammar.
-    LANGUAGE_QUALITY = "language_quality"
 
 
 class Budget(BaseModel):

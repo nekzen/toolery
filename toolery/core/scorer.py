@@ -1230,57 +1230,7 @@ def check_file_matches(calls, chk, response, trace=None, scenario=None):
 
 
 REGISTRY["file_matches"] = check_file_matches
-def check_language_quality(calls, chk, response, trace=None, scenario=None):
-    """The response is in `language` (en|fr), in the user's words, and free
-    of plain grammar errors. Measures, each against the prompt or the
-    response itself (see toolery/core/language.py):
-    no letters of a foreign script; at most `max_foreign_sentences` (0)
-    sentences in another language; at most `max_mirror_misses` (0) terms
-    the user named one way and the response only another; at most
-    `max_inconsistent_terms` (1) concepts named both ways outside a gloss;
-    at most `max_grammar_per_100_words` (1.0) LanguageTool grammar matches
-    (null: grammar not checked). Needs TOOLERY_LANGUAGETOOL_URL for grammar."""
-    from toolery.core import language as L
-    if not response:
-        return _bad("language_quality", "no response")
-    d = chk.model_dump()
-    lang = str(d["language"]).lower()
-    prompt = scenario.prompt if scenario is not None else ""
-    script = L.foreign_script(response)
-    foreign = L.foreign_sentences(response, lang)
-    misses = L.mirror_misses(prompt, response)
-    mixed = L.inconsistent_terms(response)
-    n_words = max(1, len(L.words(L.plain(response))))
-    problems, notes = [], []
-    if script:
-        problems.append(f"{len(script)} foreign-script letters ({''.join(sorted(set(script)))[:12]})")
-    if len(foreign) > int(d.get("max_foreign_sentences", 0)):
-        problems.append(f"{len(foreign)} sentences not in {lang}: {foreign[0][:60]!r}")
-    if len(misses) > int(d.get("max_mirror_misses", 0)):
-        problems.append(f"user's terms not kept: {', '.join(misses)}")
-    if len(mixed) > int(d.get("max_inconsistent_terms", 1)):
-        problems.append(f"terms named both ways: {', '.join(mixed)}")
-    limit = d.get("max_grammar_per_100_words", 1.0)
-    if limit is not None:
-        try:
-            errs, version = L.grammar_errors(response, lang)
-        except RuntimeError as e:
-            return _bad("language_quality", f"grammar not checked: {e}")
-        rate = 100 * len(errs) / n_words
-        notes.append(f"grammar {rate:.1f}/100 words (LanguageTool {version})")
-        if rate > float(limit):
-            problems.append(f"{len(errs)} grammar errors in {n_words} words: "
-                            + "; ".join(f"{e['rule']} {e['text']!r}" for e in errs[:3]))
-    summary = (f"{n_words} words, {len(foreign)} foreign sentences, {len(misses)} terms not kept, "
-               f"{len(mixed)} mixed" + (", " + ", ".join(notes) if notes else ""))
-    if problems:
-        return _bad("language_quality", "; ".join(problems) + f" [{summary}]")
-    return _ok("language_quality", summary)
-
-
-REGISTRY["language_quality"] = check_language_quality
-
-_WANTS_TRACE = {check_repetition_bounded, check_file_matches, check_language_quality}
+_WANTS_TRACE = {check_repetition_bounded, check_file_matches}
 
 
 from toolery.core.models import Scenario, ScenarioResult, TraceResult  # noqa: E402
