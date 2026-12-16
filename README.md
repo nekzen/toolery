@@ -10,7 +10,7 @@ responses, and grades every trial with deterministic checks. No model grades
 the score, so a run costs nothing beyond the inference and can be re-scored
 later from its stored traces.
 
-It ships **280 scenarios**: 200 on tool use, code, restraint, structured
+It ships **292 scenarios**: 212 on tool use, code, restraint, structured
 output and reasoning, across 20 categories and 4 tiers, and 80 long-context
 roleplay probes. Results go to a local SQLite database, and a terminal UI
 shows them.
