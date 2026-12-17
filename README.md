@@ -27,7 +27,7 @@ a terminal UI shows them.
 - **The world is hand-written, so it has gaps.** A model that types a
   command the rules did not foresee can fail for the world's fault, not its
   own. Gaps are fixed when a failing trace shows one (see the calibration
-  rule in the CHANGELOG); passing traces are not audited the same way, so
+  rule in [Adding a scenario](#adding-a-scenario)); passing traces are not audited the same way, so
   the error leans toward scores that are a little high.
 - **It says nothing about writing, conversation or teaching.** Judge those
   by reading the model.
