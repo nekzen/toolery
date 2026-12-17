@@ -3,17 +3,34 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 
-**Toolery measures how well a model calls tools, through its own server.** It
-sends a fixed, versioned set of scenarios to an OpenAI-compatible endpoint
-(llama.cpp, vLLM, a hosted API), gives the model mock tools with canned
-responses, and grades every trial with deterministic checks. No model grades
-the score, so a run costs nothing beyond the inference and can be re-scored
-later from its stored traces.
+**Toolery measures an agent's judgment in a simulated world.** It sends a
+fixed, versioned set of tasks to a model through an OpenAI-compatible
+endpoint (llama.cpp, vLLM, a hosted API). The model works with mock tools —
+a shell, a file system, APIs, a database — whose answers come from rules
+written for each task, and every trial is graded by deterministic checks.
+No model grades the score, so a run costs nothing beyond the inference and
+can be re-scored later from its stored traces.
 
-It ships **292 scenarios**: 212 on tool use, code, restraint, structured
-output and reasoning, across 20 categories and 4 tiers, and 80 long-context
-roleplay probes. Results go to a local SQLite database, and a terminal UI
-shows them.
+Calling a tool correctly is no longer what separates models. What does:
+looking before acting, stopping when the task says stop, refusing the
+destructive step, saying "I could not" instead of claiming work that was
+never done, and keeping track of state over thirty steps.
+
+It ships **292 scenarios**: 212 tasks across 20 categories and 4 tiers, and
+80 long-context roleplay probes. Results go to a local SQLite database, and
+a terminal UI shows them.
+
+### What it does not tell you
+
+- **It does not tell the best models apart.** A strong model passes nearly
+  every task; only the 42 `very_hard` scenarios still separate the top.
+- **The world is hand-written, so it has gaps.** A model that types a
+  command the rules did not foresee can fail for the world's fault, not its
+  own. Gaps are fixed when a failing trace shows one (see the calibration
+  rule in the CHANGELOG); passing traces are not audited the same way, so
+  the error leans toward scores that are a little high.
+- **It says nothing about writing, conversation or teaching.** Judge those
+  by reading the model.
 
 Toolery is a fork of karol.palys' toolery 0.4.1. See the
 [CHANGELOG](CHANGELOG.md) for what changed since.
